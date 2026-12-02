@@ -19,3 +19,4 @@
 
 - `Company().EIN()` returns an empty string when the locale has no U.S. EIN prefixes. It no longer generates a leading hyphen followed by seven digits or advances the random source in that case.
 - Requests for unsupported full kana names now return an empty string without advancing the random source. Previously a missing kana callback could panic. A configured logger receives one warning for each unsupported EIN or full kana name request.
+- Internet generators remove straight and curly apostrophes from surname-derived domains in domain names, email addresses, and URLs.
