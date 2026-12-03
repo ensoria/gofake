@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.0.9 (unreleased)
+## v0.0.9
 
 ### Changed
 
