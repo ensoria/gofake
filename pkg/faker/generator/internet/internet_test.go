@@ -23,6 +23,30 @@ var _ = Describe("Internet", func() {
 
 	inet := internet.New(coreRand, g)
 
+	DescribeTable("derives hosts without apostrophes",
+		func(lastName, expectedWord string) {
+			const (
+				domainSeed = 42
+				tld        = "example"
+			)
+			data := global.New()
+			data.Internets.LastNames = []string{lastName}
+			data.Internets.TLD = []string{tld}
+			data.Internets.UserNameFormats = []string{"alex"}
+			data.Internets.URLFormats = []string{"https://{{.DomainName}}/"}
+			generator := internet.New(core.NewRand(util.SeededRand(domainSeed)), data)
+			host := expectedWord + "." + tld
+
+			Expect(generator.DomainWord()).To(Equal(expectedWord))
+			Expect(generator.DomainName()).To(Equal(host))
+			Expect(generator.Email()).To(Equal("alex@" + host))
+			Expect(generator.URL()).To(Equal("https://" + host + "/"))
+		},
+		Entry("straight apostrophe", "O'Reilly", "oreilly"),
+		Entry("curly apostrophe", "D’Angelo", "dangelo"),
+		Entry("plain surname", "Smith", "smith"),
+	)
+
 	Describe("Email", func() {
 
 		It("UserName should return a user name", func() {

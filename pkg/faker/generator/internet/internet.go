@@ -70,13 +70,10 @@ func (i *Internet) UserName() string {
 	return util.RenderTemplate(format, userName)
 }
 
-// DomainWord returns a random domain word (lowercase last name).
-//
-// ランダムなドメインワード（小文字のラストネーム）を返す。
+// DomainWord returns a random lowercase last name with straight and curly
+// apostrophes removed.
 func (i *Internet) DomainWord() string {
-	lastName := i.rand.Slice.StrElem(i.data.LastNames)
-	word := strings.ToLower(lastName)
-	return word
+	return strings.ReplaceAll(i.LastName(), "’", "")
 }
 
 // TLD returns a random top-level domain.
