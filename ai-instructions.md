@@ -124,7 +124,7 @@ If you create any unnecessary data or other temporary resources during testing, 
 
 ## References to TODO Files, Implementation Plans, and Design Documents
 
-TODO files, implementation plans, and design documents will not be made public under any circumstances.
+Files in _TODO/ are intended for developers working on this project. They may be tracked in Git and published as part of the repository. Do not reference them, directly or indirectly, from source code, code comments, README files, or any other documentation intended for users of the library.
 
 Therefore, do not include any direct or indirect references to these files or documents in either source code or comments.
 
