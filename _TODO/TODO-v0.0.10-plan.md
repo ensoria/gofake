@@ -2,21 +2,22 @@
 
 **目的**　ロケール固有の機能を対応する型から使えるようにする。Faker ごとにログ出力先を指定できるようにし、文字列を返す生成 API を保ったままテンプレート失敗を通知できるようにする。
 
-**構成**　共通 Faker とロケール専用の型は生成器と乱数源を共有する。ロケールを実行時に選ぶ利用者は共通 Faker から対応機能を取得する。ログとテンプレート失敗の通知先は生成時に決定し、encli のシードランナーは DB 更新前に生成失敗を確認する。
+**構成**　共通 Faker とロケール専用の型は生成器と乱数源を共有する。ロケールを実行時に選ぶ利用者は共通 Faker から対応機能を取得する。ログとテンプレート失敗の通知先は Faker の構築時に決定する。encli のシードランナーは、既定の Faker のレンダー失敗と、追加の Faker の失敗を含む Seeder の返却エラーを DB 更新前に確認する。
 
 **技術**　Go 1.26.4、Ginkgo v2 / Gomega、`text/template`。結合検証には一時 SQLite DB と一時 Go ワークスペースを使う。下記のチェック項目を上から進め、テストコマンドは指定のモジュールルートで実行する。
 
 ## 全体の制約とレビュー項目
 
-- `encli seed --locale` は既定の `en_US` と既存の全 7 ロケールを扱う。ensoria-template の Seeder では共通 API を使う。ロケール固有 API の利用例は gofake の examples とテストに置く。
-- 現在の組み込み 7 ロケールのうち、必要なデータを 1 ロケールだけが提供する生成メソッドをすべて専用型へ移す。カスタムプロバイダーも必要なデータを提供すれば同じ専用機能を取得できる。
+- `encli seed --locale` は各 Seeder に渡す既定 Faker のロケールを選ぶ。省略時は `en_US` とし、既存の全 7 ロケールを扱う。Seeder 内で別のロケールが必要な場合は追加の Faker を構築し、既定の Faker と併用できる。ensoria-template の組み込み Seeder では共通 API を使う。ロケール固有 API の利用例は gofake の examples とテストに置く。
+- 現在の組み込み 7 ロケールのうち、必要なデータを 1 ロケールだけが提供する生成メソッド 25 個を専用型へ移す。カスタムプロバイダーも必要なデータを提供すれば同じ専用機能を取得できる。組み込みのロケールデータと成功時の生成順序を維持する。
 - `UnavailableLocale()` の全廃は完了条件に含めない。対象メソッドの利用可否を型とアクセサで表現し、既存の共通生成器に残る有効な警告経路は維持する。`GeneralError` と `WrongUsage` は引き続き利用する。
 - 重点検証は、非対応ロケールのメソッドセット、部分的なカスタムデータ、`ja_JP` の通常名と完全住所、固定シードの呼び出し列、ログの分離、テンプレート失敗時の既存 DB 行の保持とする。
 - Ginkgo のテストは実装ファイルに対応させ、パッケージの既存 suite を再利用する。suite がなければパッケージに 1 つ追加する。Go のコードコメントは英語で書く。ソース、コメント、公開文書は開発用の計画書を参照しない。Git は読み取り専用とする。
+- 第 1 節を gofake の単体で通してから、第 2 節の API 移行に進む。第 3 節のランナーと第 4 節の文書・例を公開前に仕上げる。公開前の実装確認と、公開された依存を使う最終確認は第 5 節の別々の完了条件で扱う。
 
 ## 1. Faker 単位のロガーとテンプレートの失敗通知
 
-対象は `gofake/pkg/faker/faker.go`、新規の `options.go`、`common/log/log.go`、`common/util/util.go`、`core/rand.go` と警告を出すコア生成器、`generator/{person,address,company,internet,image}`。
+対象は `gofake/pkg/faker/faker.go`、新規の `options.go`、`common/log/log.go`、`common/util/util.go`、`core/{rand,bool,number,slice,string,time}.go`、`generator/{person,address,company,internet,image}` の実装と対応テスト。
 
 ```go
 func WithLogger(logger *stdlog.Logger) Option
@@ -28,13 +29,20 @@ func CreateWithSeed(seed int64, opts ...Option) *Faker
 func CreateWithLocaleAndSeed(localized *provider.Localized, seed int64, opts ...Option) *Faker
 ```
 
-- [ ] `options_test.go` で既定の無出力、`SetLogger(A)` から生成すると A、`WithLogger(B)` は B、`WithLogger(nil)` は無出力を検証する。既定を B に変えた後に作る Faker には B が使われ、先に作った Faker のログは A に届くことも検証する。異なるインスタンスのコア警告、画像の補正警告、テンプレート失敗をそれぞれ発生させ、インスタンス間でログが混ざらないことを確認する。テストの終了時に既定値を復元する。
-- [ ] `common/util/util_test.go` で、正常な `{{.Name}}` は値を返して通知 0 回、構文エラーの `{{` と構造体にないフィールドを参照する `prefix {{.Missing}}` はそれぞれ `""` を返して通知 1 回とする。通知にはパースと実行のどちらで失敗したかを含め、元のエラーをラップする。`WithLogger(nil)` 相当でもハンドラーが呼ばれ、画像の補正警告や利用不可の警告はこのハンドラーに届かないことを確認する。
+### ログと通知の契約
+
+- `SetLogger` は構築の既定値を指定する。Faker と単体のコア生成器は構築時点で既定ロガーを取り込む。`common/log` のパッケージ関数と単体の `util.RenderTemplate` は呼び出し時点で既定ロガーを読む。
+- 同じ種類のオプションを複数指定した場合は最後の指定を採用する。`WithLogger(nil)` はログを無効にし、`WithRenderErrorHandler(nil)` は失敗通知を無効にする。2 つは独立して設定できる。
+- 1 回のパースまたは実行が失敗したとき、そのレンダリングは部分出力を破棄して `""` を返す。失敗段階を含むエラーで原因を `%w` によりラップし、設定されたロガーとハンドラーへ各 1 回伝える。ハンドラーは生成の呼び出し内で同期的に実行する。入れ子の生成では、子のレンダリングの失敗をその時点で通知する。親のテンプレートが実行できれば、その結果は従来どおり返す。
+- 候補やコールバックの欠落に由来する利用不可の警告、コアと画像の警告、正常なレンダー結果の空文字は失敗通知の対象外とする。レンダリングは `text/template` の既定の実行規則に従う。同じ Faker を複数の goroutine で使う場合は、呼び出し側が共有乱数源を使う処理を直列化する。
+
+- [ ] `options_test.go` で既定の無出力、構築時に取り込んだ既定値 A、変更後の既定値 B、個別上書き、明示的な `nil`、同じオプションの反復を検証する。コア警告、利用不可の警告、画像の補正警告、レンダー失敗を、出力先が異なる Faker で発生させる。ログの混線がなく、レンダー失敗だけが個別ハンドラーに届くことを確認する。既定値はテスト終了時に元に戻す。ログを出す既存テストのうち共有生成器を使う箇所は、既定を設定してから生成器を作る。住所生成で子テンプレートだけが壊れた場合は、親の処理が完了し、子の失敗通知が 1 回届くことを確認する。
+- [ ] `common/util/util_test.go` で、正常な `{{.Name}}` と正常な空テンプレートは通知 0 回、構文エラーの `{{` と構造体にないフィールドを参照する `prefix {{.Missing}}` はそれぞれ `""` を返して通知 1 回とする。パース・実行ごとの文脈と元のエラーのラップを確認する。ロガー・ハンドラーの片方だけを設定した場合も、設定した通知先まで届くことを確認する。
 - [ ] `gofake` で `go test ./pkg/faker ./pkg/faker/common/...` を実行し、新 API の未実装または新ケースの失敗を確認する。
 - [ ] `SetLogger` の既定ポインタを `atomic.Pointer` で同期する。`common/log` に `DefaultLogger() *stdlog.Logger` と `NewReporter(logger *stdlog.Logger, handler func(error)) *Reporter` を置く。Faker の生成時に既定ロガーを一度読み、オプションを適用して 1 個の `Reporter` を構築する。明示的な `nil` を含め後のオプションを優先する。パッケージ関数として直接使うログ API は呼び出し時の既定ロガーを使う。
-- [ ] 既存の `*core.Rand` を経由して同じ `Reporter` を Faker 配下に渡す。構成用の `core.NewRandWithReporter(*rand.Rand, *fakerlog.Reporter) *Rand` と `(*Rand).Reporter() *fakerlog.Reporter` を用意する。コアの警告を出す子生成器にも同じものを設定する。従来の単体コンストラクタは既定ロガーを使えるようにする。警告のファイル・行とメソッド名の取得は共通ロジックで行い、取得情報が欠ける場合もログ処理が継続するようにする。
-- [ ] `util.RenderTemplate(format string, data any) string` は単体利用の入口として提供し、生成器は `RenderTemplateWithReporter(format string, data any, reporter *fakerlog.Reporter) string` を使う。パース、バッファへの実行、失敗時のログと通知をここで一元化し、失敗時は部分出力を破棄して `""` を返す。全呼び出し元を移行し、呼び出し側の文字列 API と乱数を消費する順序を保つ。
-- [ ] `common/log/log_test.go` の外部テストパッケージで、既定ロガーの変更と個別の Faker の構築・ログ出力が並行するケースを検証する。それぞれ独立した乱数源とログ出力先を使い、`gofake` で `go test -race ./pkg/faker/...` が通ることを確認する。
+- [ ] 既存の `*core.Rand` を経由して同じ `Reporter` を Faker 配下に渡す。構成用の `core.NewRandWithReporter(*rand.Rand, *fakerlog.Reporter) *Rand` と `(*Rand).Reporter() *fakerlog.Reporter` を用意する。警告を出すコア子生成器にも同じものを設定する。ログのファイル・行とメソッド名の取得は一元化し、追加したラッパーの深さを補正する。呼び出し元を取得できない場合もメッセージを残す。
+- [ ] `util.RenderTemplate(format string, data any) string` は単体利用の入口として提供し、生成器は `RenderTemplateWithReporter(format string, data any, reporter *fakerlog.Reporter) string` を使う。パース、バッファへの実行、失敗時のログと通知を一元化する。全呼び出し元を移行し、文字列 API と乱数の消費順を保つ。
+- [ ] `common/log/log_suite_test.go` を追加し、`log_test.go` は外部テストパッケージに置く。既定ロガーの変更と個別 Faker の構築・出力を並行させる。乱数源とログ出力先は各 Faker で独立させる。代表的な警告で呼び出し元とメソッド名を検証し、情報を取得できない場合もメッセージを確認する。gofake で `go test -race ./pkg/faker/...` が通ることを確認する。
 
 ## 2. ロケール別の公開メソッド
 
@@ -44,20 +52,22 @@ func CreateWithLocaleAndSeed(localized *provider.Localized, seed int64, opts ...
 
 現行の 7 プロバイダーのデータと、ロケールデータを受け取る 4 カテゴリの公開文字列生成メソッド 54 個の実行結果を照合した。提供元が 1 ロケールだけのメソッドは、次の 25 個。
 
-| 現在の提供元 | 機能 | 実行時の取得 | 移動する公開メソッド |
+| 現在の提供元 | 実行時の取得 | 移動する公開メソッド | 必須フィールド |
 | --- | --- | --- | --- |
-| `ja_JP` | カナ名 | `(*person.Person).Kana() (*person.KanaPerson, bool)` | `FirstKanaNameMale`、`FirstKanaNameFemale`、`FirstKanaName`、`LastKanaName`、`MaleKanaName`、`FemaleKanaName`、`KanaName` |
-| `ja_JP` | 都道府県 | `(*address.Address).Prefectures() (*address.Prefectures, bool)` | `Prefecture` |
-| `ja_JP` | 区 | `(*address.Address).Wards() (*address.Wards, bool)` | `WardSuffix`、`WardName`、`Ward` |
-| `ja_JP` | 町域 | `(*address.Address).Areas() (*address.Areas, bool)` | `AreaName`、`AreaNumber`、`Area` |
-| `ja_JP` | 建物名 | `(*address.Address).BuildingNames() (*address.BuildingNames, bool)` | `BuildingName` |
-| `ja_JP` | 部屋番号 | `(*address.Address).RoomNumbers() (*address.RoomNumbers, bool)` | `RoomNumber` |
-| `ja_JP` | 会社名の接頭辞 | `(*company.Company).Prefixes() (*company.CompanyPrefixes, bool)` | `CompanyPrefix` |
-| `en_US` | 氏名の敬称 | `(*person.Person).Titles() (*person.Titles, bool)` | `TitleMale`、`TitleFemale`、`Title` |
-| `en_US` | 氏名の接尾辞 | `(*person.Person).NameSuffixes() (*person.NameSuffixes, bool)` | `Suffix` |
-| `en_US` | 都市名の接頭辞 | `(*address.Address).CityPrefixes() (*address.CityPrefixes, bool)` | `CityPrefix` |
-| `en_US` | 通り名の接尾辞 | `(*address.Address).StreetSuffixes() (*address.StreetSuffixes, bool)` | `StreetSuffix` |
-| `en_US` | EIN | `(*company.Company).EINs() (*company.EINGenerator, bool)` | `EINPrefix`、`EIN` |
+| `ja_JP` | `(*person.Person).Kana() (*person.KanaPerson, bool)` | `FirstKanaNameMale`、`FirstKanaNameFemale`、`FirstKanaName`、`LastKanaName`、`MaleKanaName`、`FemaleKanaName`、`KanaName` | `FirstKanaNameMales`、`FirstKanaNameFemales`、`LastKanaNames`、`MaleNameFormats`、`FemaleNameFormats`、`CreateKanaNameMale`、`CreateKanaNameFemale` |
+| `ja_JP` | `(*address.Address).Prefectures() (*address.Prefectures, bool)` | `Prefecture` | `Prefectures` |
+| `ja_JP` | `(*address.Address).Wards() (*address.Wards, bool)` | `WardSuffix`、`WardName`、`Ward` | `WardNames`、`WardSuffixes`、`WardFormats`、`CreateWard` |
+| `ja_JP` | `(*address.Address).Areas() (*address.Areas, bool)` | `AreaName`、`AreaNumber`、`Area` | `AreaNames`、`AreaNumbers`、`AreaFormats`、`CreateArea` |
+| `ja_JP` | `(*address.Address).BuildingNames() (*address.BuildingNames, bool)` | `BuildingName` | `BuildingNames` |
+| `ja_JP` | `(*address.Address).RoomNumbers() (*address.RoomNumbers, bool)` | `RoomNumber` | `RoomNumbers` |
+| `ja_JP` | `(*company.Company).Prefixes() (*company.CompanyPrefixes, bool)` | `CompanyPrefix` | `CompanyPrefixes` |
+| `en_US` | `(*person.Person).Titles() (*person.Titles, bool)` | `TitleMale`、`TitleFemale`、`Title` | `TitleMales`、`TitleFemales` |
+| `en_US` | `(*person.Person).NameSuffixes() (*person.NameSuffixes, bool)` | `Suffix` | `Suffixes` |
+| `en_US` | `(*address.Address).CityPrefixes() (*address.CityPrefixes, bool)` | `CityPrefix` | `CityPrefixes` |
+| `en_US` | `(*address.Address).StreetSuffixes() (*address.StreetSuffixes, bool)` | `StreetSuffix` | `StreetSuffixes` |
+| `en_US` | `(*company.Company).EINs() (*company.EINGenerator, bool)` | `EINPrefix`、`EIN` | `EINPrefixes` |
+
+取得時は所属カテゴリが存在し、表の必須スライスがすべて非空、必須コールバックがすべて非 `nil` なら同一インスタンス内で同じ生成器のポインタと `true` を返す。条件を満たさない場合は `(nil, false)` を返す。取得はテンプレートの内容を検査せず、乱数の消費、コールバックの実行、ログや失敗通知を伴わない。カナ氏名のフォーマットには現行どおり通常名と同じフィールドを使う。
 
 v0.0.10 では提供元が複数ある `CitySuffix()`、`Country()`、`SecondaryAddress()`、`State()`、`StateAbbr()` などを従来の共通型で扱う。`SSN()` は現行の全 7 ロケールで同じ書式を生成する。25 メソッドという範囲は今回の移行対象を定めるものであり、移行済み機能の対応ロケールが増えても取得 API は同じものを使う。表の一つの機能内で将来部分対応が必要になった場合は、既存アクセサの提供条件を保ち、部分機能を独立した取得 API で公開できる。
 
@@ -75,26 +85,78 @@ func (f *USFaker) Address() *address.USAddress
 func (f *USFaker) Company() *company.USCompany
 ```
 
-- [ ] `localized_test.go` と各生成器のテストに、全 7 ロケールと表の 12 機能の取得結果を表形式で追加する。共通型から表の 25 メソッドすべてが外れたことを `reflect.Type.MethodByName` で検証し、対応する専用型で各メソッドが生成値を返すことを確認する。対応する取得結果は同一ポインタ、非対応は `(nil, false)` とし、取得だけでは乱数を消費せず、警告を出さない。`en_US`、敬称と接尾辞を持つカスタムロケール、敬称だけを持つカスタムロケールの 3 ケースで `Titles()` が 3 件、`NameSuffixes()` が 2 件提供されることも確認する。新規テストの失敗を `go test ./pkg/faker/...` で確認する。
-- [ ] `Person.Kana()` は男女のカナ名候補と姓候補、男女の通常名フォーマット、男女のカナ名用コールバックがそろう場合に提供する。`Titles()` は `TitleMales` と `TitleFemales`、`NameSuffixes()` は `Suffixes` をそれぞれ確認する。`Wards()` と `Areas()` は各候補・フォーマット・コールバックを確認する。残りの住所取得 API は同名の候補、`Company.Prefixes()` は `CompanyPrefixes`、`Company.EINs()` は `EINPrefixes` を確認する。欠落したカテゴリや各機能の必須項目を 1 つずつ抜いたデータで、ほかの独立した機能が引き続き取得できることをテストする。カナ名など一つの機能内で部分設定を使っていたカスタム利用者には、一式を設定する移行方法を案内する。
-- [ ] 表のメソッドを機能別の型に移し、ロケール専用型は共通生成器を 1 つと、そのロケールで利用できる機能を組み合わせる。専用コンストラクタは組み込みプロバイダーを選び、共通 Faker と同じオプション、乱数源、生成器の組み立てを使う。別インスタンスを内部で再生成せず、専用型からも共通の生成機能を呼び出せるようにする。
-- [ ] `ja_JP` の通常名コールバックの要求からカナ名メソッドを外し、カナ用コールバックには専用型を渡す。`ja_JP` の完全住所・補助住所・区・町域、`en_US` の通常名・都市・通り、および `ja_JP` の会社名に対して、共通の合成メソッドからコールバックが参照する移動先の生成器を渡す。公開アクセサによるグループ全体の可否判定にかかわらず、各内蔵コールバックには必要なメソッドを持つ受け手を渡す。移行ガイドで、生成器の具体型をアサートするカスタムコールバックの確認箇所を示す。
-- [ ] 既存のシード `42` のカナ名テストを新 API に移し、同一の生成順序で値が一致することを確認する。専用 Faker と取得 API で、共通の `Num()` と専用生成器を交互に呼んだときの出力順が一致することも確認する。移動後も共通 API から `ja_JP` の完全住所・補助住所・会社名と `en_US` の通常名・都市・通り・完全住所を生成できることを検証する。組み込みの EIN は `^[0-9]{2}-[0-9]{7}$`、カスタムデータでは設定した EIN 接頭辞を使うことを確認する。全ロケールの共通人名・住所と既存の固定シードテストを `go test -count=1 ./pkg/faker/...` で確認する。
+### 専用型の構成とプロバイダーのコールバック
 
-## 3. encli のシードランナーと ensoria-template の確認
+- `JapaneseFaker` と `USFaker` は各 1 つの `*Faker` を埋め込む。共通型を要求する呼び出しには `f.Faker` を使う。専用の `Person()`、`Address()`、`Company()` は構築済みの同じラッパーを返す。オプション、乱数源、共通生成器、各機能の生成器を新しく作り直さずに共有する。
+- 専用のカテゴリ型は共通生成器と対応機能を組み合わせる。生成メソッド `Address()` と機能アクセサ `Wards()`、`Titles()` などが埋め込みフィールド名で隠れないよう、同名の型は非公開の型エイリアスを埋め込むか、該当メソッドを明示的に委譲する。`CreateJapanese().Address().Address()` と `CreateUS().Address().Address()` をコンパイルするテストを置く。
+- `provider.People`、`Addresses`、`Companies` の合成コールバックは `func(any) any` を維持する。各カテゴリはコールバック用の非公開の受け手を組み立て、共通メソッドと移動した生成メソッドを渡す。受け手は同じ生成器と乱数源へ委譲する。これにより、必要なメソッドだけを宣言するインターフェースにアサートするカスタムコールバックも引き続き書ける。具体型をアサートしている場合は、必要なメソッドを持つインターフェースに移行する。
+- 公開アクセサの取得条件と、コールバック内で個々のメソッドを呼べる条件を分ける。たとえば `en_US` の通常名用データから `TitleFemales` と `Suffixes` を外しても、男性名では残っている `TitleMales` を使う。欠落した個別の候補、フォーマット、コールバックに達した生成メソッドは、乱数の消費やコールバック実行の前に利用不可を警告し、空文字を返す。呼び出せる部分は従来の順序で実行する。`ja_JP` の通常名用インターフェースの要求からカナ名のメソッドを外す。
 
-対象は `encli/internal/seed/generator/generator.go` と `generator_test.go`、`encli/go.mod` と `ensoria-template/go.mod`。連携は `Seeder[T].Seed(faker.Faker) []T` と `RunAll(faker.Faker) []SeedResult` を使う。選択ロケール固有のメソッドを呼ぶサンプルは gofake 側に置く。
+### 実装と検証
 
-- [ ] `generator_test.go` の 7 ロケールと既定値のケースを更新し、選択したプロバイダーへの import と、既定・明示ロケールの両方で `WithRenderErrorHandler` が設定されることを検証する。生成された `main` で、`RunAll`、失敗の判定、DB 更新処理の順に現れることを確認する。`encli` で `go test ./internal/seed/generator` を実行し、現行テンプレートとの差を確認する。
-- [ ] `createFaker` に `func(error)` を受け取らせ、メインで 1 回のシード実行分のレンダー失敗を集約する。全 Seeder の `RunAll` が終わった時点で `errors.Join` した失敗を出力し、`TRUNCATE` / SQLite の `DELETE` へ進む前に非ゼロ終了する。成功時のロケール選択、実行順、既存テーブルへの投入は従来の経路を使う。
-- [ ] 一時ディレクトリで `go work init <gofake> <encli> <ensoria-template>` を実行する。各パスは絶対パスで指定し、`GOWORK` を実行コマンドと子プロセスに引き継ぐ。`encli` で `go test -count=1 ./...`、テンプレートで `go test ./internal/plamo/apidoc ./internal/module/...` を実行する。`user`、`post`、`tea`、`order` の Seeder と Faker を使うテンプレートの呼び出し元を確認し、実際に影響を受けた箇所を更新する。
-- [ ] 一時利用プロジェクトと使い捨て SQLite DB で `encli seed --env local --module localecheck` および `--locale ja_JP`、`--locale de_DE` を実行する。共通の氏名・住所を生成する同じ Seeder で、毎回 1 行かつロケールに合った値が入ることを確認する。失敗ケースでは、一時コピーの gofake プロバイダーだけに壊れた氏名テンプレート `{{` を与える。事前投入した行を持つ DB で `--locale ja_JP` がレンダーエラーを出して非ゼロ終了し、行数と既存行の値が保たれることを確認する。一時利用プロジェクトと gofake のコピーにはそれぞれ元モジュールの代わりに一時ワークスペースから接続し、後片付けを行う。
-- [ ] gofake v0.0.10 の公開タグが利用可能になった段階で、encli と ensoria-template の gofake 依存を v0.0.10 に更新する。テンプレートは新しいランナーを含む encli の公開バージョンに合わせる。`GOWORK=off go list -m github.com/ensoria/gofake github.com/ensoria/encli` と対象テストで公開依存を確認する。公開前の検証には一時ワークスペースを使う。
+- [ ] `localized_test.go` と各生成器のテストに、表の 12 機能について全 7 ロケールの取得可否を追加する。`reflect.Type.MethodByName` で共通型のメソッドセットを調べ、表の 25 メソッドをロケール専用型で呼び出す。専用側と共通側から同じ機能を取得してポインタの一致を確認する。`en_US`、敬称と接尾辞を持つカスタムデータ、敬称だけを持つカスタムデータで、`Titles()` は全ケース、`NameSuffixes()` は前二者で取得できることを確認する。
+- [ ] 必須項目を 1 つずつ欠いたデータと、カテゴリ全体が `nil` のデータで、対象の取得結果が `(nil, false)` であり、独立した機能は取得できることを検証する。片方の性別だけのカナ氏名を扱っていた既存テストは、新しい取得条件のテストに置き換える。取得だけを挟んだ乱数列を対照と比較し、警告・通知も発生しないことを確認する。新規テストの失敗を `go test ./pkg/faker/...` で確認する。
+- [ ] コールバックの回帰テストとして `ja_JP` の通常名・完全住所・補助住所・区・町域・会社名、`en_US` の通常名・都市・通り・完全住所を確認する。共通 API と専用型の両方から合成メソッドを呼ぶ。通常名の部分設定では `TitleFemales` と `Suffixes` を外し、男性敬称の候補を `"Dr."` のみに、男性名フォーマットを `"{{.Title}}|{{.Suffix}}"` のみにする。`MaleName()` が `"Dr.|"` を返すことを確認する。移動したメソッドと共通メソッドを併用するカスタムコールバックも検証する。
+- [ ] 既存のシード `42` のカナ氏名テストを新 API に移す。両ロケールで、シード `42` から `Num().IntBt(0, 1_000_000)`、`Person().Name()`、同じ数値生成、`Address().Address()`、同じ数値生成、会社の生成メソッドの順に呼ぶ。専用 Faker と共通 Faker の取得経由の両方が、下記の移行前の実測値と一致することを検証する。組み込み EIN は `^[0-9]{2}-[0-9]{7}$`、カスタムの接頭辞 `42` の EIN は `^42-[0-9]{7}$` を満たすことを確認する。
+- [ ] 表の生成メソッドを機能別の型に移し、`localized.go` から両ロケールの専用 Faker を組み立てる。各カテゴリの機能型・専用型の組み立て、コールバックの受け手を実装し、対象メソッドの旧呼び出しをテストと examples で更新する。全ロケールの共通人名・住所と固定シードのテストを `go test -count=1 ./pkg/faker/...` で確認する。
 
-## 4. examples、公開文書、最終確認
+移行前に確認した固定シードの出力
+
+| ロケール | 数値 1 | 氏名 | 数値 2 | 完全住所（改行は `\n`） | 数値 3 | 会社の生成メソッドと出力 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `ja_JP` | `71504` | `廣川 幹` | `900523` | `839-7582  奈良県栗原村小松町9-697-92` | `631963` | `Name()` で `山田 有限会社` |
+| `en_US` | `71504` | `Ms. Idell Price` | `590351` | `758 Becker Suite 15\nLake Croninhaven, ME 12979` | `867194` | `EIN()` で `03-7042889` |
+
+## 3. encli のシードランナーと利用側の結合検証
+
+対象は `encli/pkg/seeder/{seeder.go,seeder_test.go}`、`encli/internal/seed/generator/{generator.go,generator_test.go}`、テンプレートの `internal/module/{user,post,tea,order}/db/seeder/seeder.go`。公開依存と `go.sum` の更新は第 5 節で行う。
+
+### Seeder の契約と DB 更新の中止条件
+
+```go
+type Seeder[T any] interface {
+    TableName() string
+    Seed(f faker.Faker) ([]T, error)
+}
+
+func RunAll(f faker.Faker, renderError func() error) ([]SeedResult, error)
+```
+
+- `f` は `--locale` で選んだ既定の Faker として使う。Seeder は必要なロケールごとに追加の Faker を作り、`WithRenderErrorHandler` で受け取った失敗を `Seed` の返却エラーに含める。Seeder 自身の生成・検証エラーも同じ返却値で伝える。Seeder は生成処理を完了してから戻る。
+- ランナーは `createFaker(func(error)) faker.Faker` で既定の Faker にハンドラーを設定する。`RunAll` は各 Seeder を登録順に同期実行し、`Seed` が戻るたびに、その返却エラーと `renderError()` で取得した既定 Faker のエラーを `errors.Join` でまとめる。`renderError` に `nil` を渡した場合は `Seed` の返却エラーを判定する。失敗時はモジュール名とテーブル名を付けて原因をラップし、レコードを返さずに後続の Seeder の実行を中止する。
+- ランナーは `RunAll` がエラーを返したら標準エラーに原因を出し、非ゼロ終了する。全 Seeder の成功後に DB ワーカーを起動するため、失敗した Seeder より先に生成を終えたテーブルにも `TRUNCATE`、SQLite の `DELETE`、`INSERT` は行われない。成功時は従来の生成順と投入経路を使う。
+
+### 実装と検証
+
+- [ ] `seeder_test.go` に、成功、`Seed` の返却エラー、既定 Faker の通知、両方が発生するケースを追加する。失敗する Seeder を成功した Seeder と後続の Seeder の間に置き、返却結果が `nil`、後続が未実行、エラーがモジュール名・テーブル名と元の各原因を含むことを確認する。失敗時に Seeder 自身が返したレコードも破棄する。
+- [ ] `generator_test.go` で空入力と明示した `en_US` はロケールパッケージの import が 0 件、他の 6 コードは選んだプロバイダーだけを import することを確認する。全ケースで `createFaker` が Faker のコンストラクタに `WithRenderErrorHandler` を渡すことと、生成された `main` が `RunAll` の返却エラーを判定してから DB ワーカーを起動することを確認する。encli で `go test ./pkg/seeder ./internal/seed/generator` を実行して変更前の失敗を確認する。
+- [ ] `Seeder`、`typedSeeder`、`RunAll` と公開サンプルを更新し、生成ランナーに新しいエラー経路を接続する。テンプレートの `user`、`post`、`tea`、`OrderSeeder`、`OrderDetailSeeder` の署名を更新し、成功時は既存のレコードと `nil` を返す。変更後に encli の対象テストを再実行する。
+- [ ] 一時ディレクトリで `go work init <gofake> <encli> <ensoria-template>` を実行する。パスは絶対パスで指定し、`GOWORK` を実行コマンドと子プロセスに引き継ぐ。encli で `go test -count=1 ./...`、テンプレートで `go test ./internal/plamo/apidoc ./internal/module/...` を実行する。
+- [ ] 固有のモジュールパスを持つ一時利用プロジェクトに、`internal/module/localecheck/db/seeder` と SQLite 用の `internal/config/local.yml` を用意する。`var_locations: [dotenv]` とし、同階層の `.env` に `DB_DRIVER=sqlite`、`DB_HOST=<一時 DB の絶対パス>` と必須設定のテスト値を入れる。1 つの Seeder で既定 Faker の氏名・完全住所・郵便番号と、追加の `ja_JP` Faker の氏名・郵便番号を同じレコードに入れる。追加 Faker のレンダー失敗はハンドラーで収集して `Seed` のエラーとして返す。作業用の `go.work` には実物のテンプレートに代えて一時利用プロジェクトを含める。
+- [ ] encli の候補を dev タグを付けずに `go build -o <一時バイナリ>` でビルドする。一時利用プロジェクトのルートから同じ `GOWORK` で `seed --env local --module localecheck` を実行する。ロケール省略、`--locale ja_JP`、`--locale de_DE` の各実行後に 1 行であることを確認する。既定 Faker の完全住所・郵便番号は選択ロケールの形式、追加 Faker の郵便番号は `ja_JP` の形式と照合する。両方の氏名が空でないことを確認する。
+- [ ] 失敗ケースでは、一時利用プロジェクトの Seeder パッケージの `init` で、テスト用環境変数を指定したときだけ `ja_JP.MaleNameFormats` と `ja_JP.FemaleNameFormats` を `[]string{"{{"}` に差し替える。住所だけを使う成功 Seeder を氏名を生成する Seeder より先に登録し、両テーブルに検証用の既存行を入れる。既定側の検証は `--locale ja_JP` と追加の `en_US` Faker を使い、既定 Faker の通知だけで中止することを確認する。追加側の検証は `--locale de_DE` と追加の `ja_JP` Faker を使い、追加 Faker の失敗を `Seed` が返して中止することを確認する。各ケースで標準エラーのパース失敗、非ゼロ終了、両テーブルの行数と全列の一致を確認する。成功・失敗とも利用プロジェクトに `.encli-seed-*` が残らないことを確認し、一時リソースを片付ける。
+
+## 4. examples と公開文書
 
 - [ ] `gofake/examples/main.go` に、専用型を使う `CreateJapanese().Person().FirstKanaNameMale()`、`CreateJapanese().Company().CompanyPrefix()`、`CreateUS().Company().EIN()`、実行時に `Kana()` の `bool` を確認する例、`WithLogger` の例を入れる。敬称や住所要素などの従来の直接呼び出しも新 API に移行する。`go run ./examples` で動作を確認する。
 - [ ] `gofake/README.md` と `README.ja.md` のロケール、ロギング、該当生成器の記述を更新する。既定と個別のロガーの優先順位、テンプレート失敗時の空文字と通知の契約を記載する。`README.md` の追加・改訂文は英語で書き、作業前からある README の差分を保ちながら該当箇所を更新する。
-- [ ] `gofake/docs/migration/v0.0.9-to-v0.0.10.md` と `v0.0.9-to-v0.0.10.ja.md` を作る。表の旧メソッドを専用型・取得 API に対応付ける。カスタムプロバイダーの必要データとコールバック、変更後の `SetLogger` の適用時点、ランダム生成 API とシードランナーの扱い、公開依存の更新手順を含める。
-- [ ] `gofake/CHANGELOG.md` に v0.0.10 を追加し、移動したメソッドを破壊的変更として記載する。ロガーとレンダーエラー通知の追加を記録し、日英の移行ガイドにリンクする。encli 側で依存の下限が上がる場合は `encli/README.md` に新ランナーが必要とする gofake の版を記載する。
-- [ ] `gofake` で `GOWORK=off go build ./...`、`GOWORK=off go test -count=1 ./...`、`GOWORK=off go test -race ./pkg/faker/...`、`GOWORK=off go run ./examples` を通す。3 モジュールのソース・コメント・公開文書を検索し、旧 API の利用と開発用計画書への参照が残っていないこと、日英の移行ガイドへのリンクが解決することを確認する。公開文書の移行前コードと過去の変更履歴にある旧 API 表記は記録として扱う。
+- [ ] `gofake/docs/migration/v0.0.9-to-v0.0.10.md` と `v0.0.9-to-v0.0.10.ja.md` を作る。表の旧メソッドを専用型・取得 API に対応付ける。部分的なカナ氏名や住所データで必要になる追加項目、コールバックを具体型からインターフェースへ移す例、`SetLogger` の適用時点、シードランナーの扱いを含める。コンストラクタを旧シグネチャの関数値として代入している場合は、クロージャで呼び出す例を示す。
+- [ ] `gofake/CHANGELOG.md` に v0.0.10 を追加し、移動したメソッドを破壊的変更として記載する。ロガーとレンダーエラー通知の追加を記録し、日英の移行ガイドにリンクする。
+- [ ] `encli/README.md` の seed 節に、CLI バイナリと利用プロジェクトの encli・gofake 依存の更新手順を英語で記載する。利用プロジェクトは新しい Seeder 契約を含む encli と gofake v0.0.10 を使い、既存の `Seed` を `([]T, error)` の戻り値に移行することを示す。
+- [ ] `ensoria-template/README.md` に、`--locale` が `Seed` に渡す既定の Faker `f` のロケールを選ぶことを英語で記載する。複数のロケールを併用する場合や、Seeder 内の途中から別のロケールが必要になった場合は、`f` を既定の Faker として維持し、`faker.CreateWithLocale` で目的のロケールの Faker を追加する。短い例で既定の `f` と追加の Faker を併用し、追加の Faker に `WithRenderErrorHandler` を設定して、受け取った失敗を `Seed` の `error` として返す手順を示す。
+- [ ] 3 モジュールのソース・コメント・公開文書を検索し、共通型を通した旧呼び出しと開発用計画書への参照が残っていないこと、日英の移行ガイドへのリンクが解決することを確認する。専用型の現行コード、移行ガイドの移行前コード、過去の変更履歴にあるメソッド名は有効な記載として扱う。
+
+## 5. 完了条件と公開順序
+
+### 公開前
+
+- [ ] gofake で `GOWORK=off go build ./...`、`GOWORK=off go test -count=1 ./...`、`GOWORK=off go test -race ./pkg/faker/...`、`GOWORK=off go run ./examples` を通す。
+- [ ] 第 3 節の作業用ワークスペースで encli・ensoria-template の対象テストと、SQLite の成功・失敗ケースを通す。公開タグ待ちの依存更新を記録する。一時の `go.work` やローカル `replace` は成果物に含めない。
+
+### 公開依存での最終確認
+
+1. 利用可能になった公開 gofake `v0.0.10` を一時モジュールから `GOWORK=off go mod download -json github.com/ensoria/gofake@v0.0.10` で取得する。
+2. encli の `go.mod` と `go.sum` を公開 gofake `v0.0.10` に更新し、`GOWORK=off go list -m github.com/ensoria/gofake` と `GOWORK=off go test -count=1 ./...` で確認する。
+3. 新ランナーを含む encli の公開版が利用可能になったら、ensoria-template の `go.mod` と `go.sum` をその encli と gofake `v0.0.10` に更新する。テンプレートのルートで `GOWORK=off go list -m github.com/ensoria/gofake github.com/ensoria/encli` と第 3 節の対象テストを実行する。一時利用プロジェクトから、公開版の encli と依存を使って SQLite の成功・失敗ケースを再実行する。
+
+公開版の番号は各リポジトリの公開状況に従う。タグ公開はユーザー側で行い、公開待ちの項目はローカルで確認済みの項目と区別して記録する。
