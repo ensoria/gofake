@@ -1,8 +1,8 @@
-# faker（日本語）
+# gofake（日本語）
 
 [English](README.md)
 
-fakerは、ランダムなダミーデータを作成するためのライブラリです。
+gofakeは、ランダムなダミーデータを作成するためのライブラリです。
 テストのためなどに、適当なダミーデータを簡単に作成することができます。
 
 このライブラリはPHPの[Faker](https://github.com/FakerPHP/Faker)を、修正と変更を加え、Goへ移植したものになります。
