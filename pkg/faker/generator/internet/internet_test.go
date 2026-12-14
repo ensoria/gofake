@@ -41,7 +41,7 @@ var _ = Describe("Internet", func() {
 
 	DescribeTable("LocalIPv4 includes both ends of ranges crossing the signed boundary",
 		func(from, to string, upperDraw int64) {
-			source := rand.New(&localIPv4TestSource{values: []int64{0, 0, 0, upperDraw}})
+			source := rand.New(&scriptedRandSource{values: []int64{0, 0, 0, upperDraw}})
 			generator := internetWithLocalIPv4Range(core.NewRand(source), from, to)
 
 			Expect(generator.LocalIPv4().String()).To(Equal(from))
@@ -173,6 +173,42 @@ var _ = Describe("Internet", func() {
 	})
 
 	Describe("Slug", func() {
+		const (
+			slugSeed          = 42
+			minimumVariance   = 60
+			defaultSlug       = "at-illum-ut-est-sit-soluta"
+			nextAfterDefault  = int64(7497468244883513247)
+			nextAfterVariable = int64(3532963341805492868)
+		)
+
+		DescribeTable("rejects a size that would overflow",
+			func(wordCount int, variable bool, expectedDraws int) {
+				var output bytes.Buffer
+				reporter := fakerlog.NewReporter(log.New(&output, "", 0), nil)
+				random := &scriptedRandSource{values: []int64{0}}
+				generator := internet.New(core.NewRandWithReporter(rand.New(random), reporter), global.New())
+
+				Expect(generator.Slug(wordCount, variable)).To(BeEmpty())
+				Expect(output.String()).To(ContainSubstring("Slug word count is too large"))
+				Expect(random.index).To(Equal(expectedDraws))
+			},
+			Entry("fixed word count overflows the allocation size", math.MaxInt, false, 0),
+			Entry("variable word count overflows the multiplication", math.MaxInt/minimumVariance+1, true, 1),
+		)
+
+		DescribeTable("preserves seeded output and subsequent draws",
+			func(wordCount int, variable bool, expected string, next int64) {
+				source := util.SeededRand(slugSeed)
+				generator := internet.New(core.NewRand(source), global.New())
+
+				Expect(generator.Slug(wordCount, variable)).To(Equal(expected))
+				Expect(source.Int63()).To(Equal(next))
+			},
+			Entry("zero word count uses the default", 0, false, defaultSlug, nextAfterDefault),
+			Entry("negative word count uses the default", -1, false, defaultSlug, nextAfterDefault),
+			Entry("ordinary variable word count", 6, true, "illum-ut-est-sit-soluta-nulla-numquam", nextAfterVariable),
+		)
+
 		It("should return hyphen-separated words", func() {
 			r := inet.Slug(6, false)
 			Expect(r).NotTo(BeEmpty())
@@ -206,6 +242,15 @@ var _ = Describe("Internet", func() {
 	})
 
 	Describe("URL", func() {
+		It("preserves seeded output and subsequent draws", func() {
+			const seed = 42
+			source := util.SeededRand(seed)
+			generator := internet.New(core.NewRand(source), global.New())
+
+			Expect(generator.URL()).To(Equal("http://www.collins.au/sit-soluta-nulla-numquam-nobis-sunt.html"))
+			Expect(source.Int63()).To(Equal(int64(6784982874943501314)))
+		})
+
 		It("should return a valid URL", func() {
 			r := inet.URL()
 			Expect(r).To(MatchRegexp(`^https?://`))
@@ -247,17 +292,17 @@ func internetWithLocalIPv4Range(source *core.Rand, from, to string) *internet.In
 	return internet.New(source, data)
 }
 
-type localIPv4TestSource struct {
+type scriptedRandSource struct {
 	values []int64
 	index  int
 }
 
-func (s *localIPv4TestSource) Int63() int64 {
+func (s *scriptedRandSource) Int63() int64 {
 	value := s.values[s.index]
 	s.index++
 	return value
 }
 
-func (s *localIPv4TestSource) Seed(_ int64) {
+func (s *scriptedRandSource) Seed(_ int64) {
 	s.index = 0
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"text/template"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -14,6 +15,23 @@ import (
 	"github.com/ensoria/gofake/pkg/faker/common/util"
 	"github.com/ensoria/gofake/pkg/faker/testutil"
 )
+
+var _ = Describe("ConvertToAnySlice", func() {
+	It("returns nil when the output size overflows", func() {
+		items := make([]struct{}, math.MaxInt)
+		Expect(util.ConvertToAnySlice(items)).To(BeNil())
+	})
+
+	It("preserves the input order and values", func() {
+		type labels []string
+		Expect(util.ConvertToAnySlice(labels{"second", "first"})).To(Equal([]any{"second", "first"}))
+	})
+
+	It("returns a non-nil empty slice for empty input", func() {
+		Expect(util.ConvertToAnySlice([]int(nil))).To(Equal([]any{}))
+		Expect(util.ConvertToAnySlice([]int{})).To(Equal([]any{}))
+	})
+})
 
 var _ = Describe("RenderTemplate", func() {
 	data := &struct{ Name string }{Name: "Taylor"}

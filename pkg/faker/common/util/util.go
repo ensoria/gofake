@@ -8,16 +8,23 @@ import (
 	"strings"
 	"text/template"
 	"time"
+	"unsafe"
 
 	"github.com/ensoria/gofake/pkg/faker/common/log"
 )
 
 // ConvertToAnySlice converts a typed slice (e.g. []string, []int) to []any.
+// It returns nil if the converted slice's size in bytes cannot fit in an int.
 // Note: This is convenient but has a performance cost, so use it judiciously.
 //
 // 型付きスライス（例: []string, []int）を[]anyに変換する。
 // 注: 便利だが、パフォーマンスコストがかかるので、使いどころに注意。
 func ConvertToAnySlice[S ~[]E, E any](s S) []any {
+	const maxAnySliceLength = math.MaxInt / int(unsafe.Sizeof(any(nil)))
+	if len(s) > maxAnySliceLength {
+		return nil
+	}
+
 	r := make([]any, len(s))
 	for i, e := range s {
 		r[i] = e

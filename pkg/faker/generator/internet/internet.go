@@ -6,6 +6,7 @@ import (
 	"math"
 	"net"
 	"strings"
+	"unsafe"
 
 	"github.com/ensoria/gofake/pkg/faker/common/util"
 	"github.com/ensoria/gofake/pkg/faker/core"
@@ -124,17 +125,32 @@ func (i *Internet) Password(includeSpecial bool) string {
 
 // Slug generates a URL slug from random lorem words joined by hyphens.
 // If variableWordCount is true, the actual word count varies around nbWords.
+// It returns an empty string if the word count or slice size calculation would overflow.
 // Example: "aut-repellat-commodi-vel-itaque-nihil"
 //
 // ランダムなLoremの単語をハイフンで結合してURLスラッグを生成する。
 // variableWordCountがtrueの場合、実際の単語数はnbWords前後で変動する。
 func (i *Internet) Slug(nbWords int, variableWordCount bool) string {
+	const (
+		maxSlugSliceLength = math.MaxInt / int(unsafe.Sizeof(""))
+		wordCountError     = "Slug word count is too large: %d"
+	)
 	if nbWords <= 0 {
 		nbWords = defaultSlugWordCount
 	}
 
 	if variableWordCount {
-		nbWords = nbWords*i.rand.Num.IntBt(slugVarianceMin, slugVarianceMax)/slugVarianceDivisor + 1
+		variance := i.rand.Num.IntBt(slugVarianceMin, slugVarianceMax)
+		if nbWords > math.MaxInt/variance {
+			i.rand.Reporter().WrongUsage(fmt.Sprintf(wordCountError, nbWords), 1)
+			return ""
+		}
+		nbWords = nbWords*variance/slugVarianceDivisor + 1
+	}
+
+	if nbWords > maxSlugSliceLength {
+		i.rand.Reporter().WrongUsage(fmt.Sprintf(wordCountError, nbWords), 1)
+		return ""
 	}
 
 	words := make([]string, nbWords)

@@ -90,10 +90,10 @@ Go 1.26.4 の arm64 環境で、公開 API の引数やカスタムプロバイ�
 
 ## 1d. 文字列とスライスの生成サイズ
 
-- [ ] `core/string_test.go` で `AlphaRange(0, math.MaxInt)` を再現する。有効な上下限を確認した上で、候補数が `int` に収まらない場合は `WrongUsage` で警告し、乱数を消費せず空文字を返す。通常範囲のシード付き出力と後続の乱数を確認する。
-- [ ] `generator/internet/internet_test.go` で `Slug` の固定語数と可変語数それぞれの再現入力を検証する。可変語数では倍率を選んだ後、`nbWords > math.MaxInt / 倍率` を乗算前に確認する。固定・可変の両方で、文字列スライスの要素サイズを使って必要バイト数が `int` に収まるかを割り当て前に確認する。表現できない場合は警告して空文字を返す。0 以下を指定したときの既定語数、通常の倍率計算、`Slug` と `URL` の固定シード出力を確認する。
-- [ ] `common/util/util_test.go` で、長さ `math.MaxInt` の `[]struct{}` を実メモリの大量確保なしに作って `ConvertToAnySlice` のパニックを再現する。変換先のインターフェース値 1 個の実際のサイズを使い、長さと掛ける前に、必要バイト数が `int` で表現できるかを除算で判定する。表現できない場合は `nil` を返す。通常入力の値と順序、および空入力の非 `nil` の空スライスを確認する。
-- [ ] gofake で `go test -count=1 ./pkg/faker/core ./pkg/faker/common/util ./pkg/faker/generator/internet` を実行する。
+- [x] `core/string_test.go` で `AlphaRange(0, math.MaxInt)` を再現する。有効な上下限を確認した上で、候補数が `int` に収まらない場合は `WrongUsage` で警告し、乱数を消費せず空文字を返す。通常範囲のシード付き出力と後続の乱数を確認する。
+- [x] `generator/internet/internet_test.go` で `Slug` の固定語数と可変語数それぞれの再現入力を検証する。可変語数では倍率を選んだ後、`nbWords > math.MaxInt / 倍率` を乗算前に確認する。固定・可変の両方で、文字列スライスの要素サイズを使って必要バイト数が `int` に収まるかを割り当て前に確認する。表現できない場合は警告して空文字を返す。0 以下を指定したときの既定語数、通常の倍率計算、`Slug` と `URL` の固定シード出力を確認する。
+- [x] `common/util/util_test.go` で、長さ `math.MaxInt` の `[]struct{}` を実メモリの大量確保なしに作って `ConvertToAnySlice` のパニックを再現する。変換先のインターフェース値 1 個の実際のサイズを使い、長さと掛ける前に、必要バイト数が `int` で表現できるかを除算で判定する。表現できない場合は `nil` を返す。通常入力の値と順序、および空入力の非 `nil` の空スライスを確認する。
+- [x] gofake で `go test -count=1 ./pkg/faker/core ./pkg/faker/common/util ./pkg/faker/generator/internet` を実行する。
 
 ## 1e. 画像の寸法検証
 

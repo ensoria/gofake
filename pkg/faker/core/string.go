@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"math"
 	"math/rand"
 
 	"github.com/ensoria/gofake/pkg/faker/common/log"
@@ -82,9 +83,10 @@ func (r *RandStr) RandomASCII(length int) string {
 }
 
 // AlphaRange returns a random alphabetic string with a length between min and max (inclusive).
+// It returns an empty string if the number of possible lengths cannot fit in an int.
 // min以上max以下のランダムな長さのアルファベット文字列を返す。maxで指定した長さは含まれる。
 func (r *RandStr) AlphaRange(min int, max int) string {
-	if (min < 0) || (max < 0) || (min > max) || (min == max) {
+	if min < 0 || max <= min || max-min == math.MaxInt {
 		errMsg := fmt.Sprintf("Invalid range: min=%d, max=%d", min, max)
 		r.reporter.WrongUsage(errMsg, 1)
 		return ""
