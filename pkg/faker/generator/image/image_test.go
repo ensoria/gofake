@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/base64"
 	stdimage "image"
+	"log"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	fakerlog "github.com/ensoria/gofake/pkg/faker/common/log"
 	"github.com/ensoria/gofake/pkg/faker/common/util"
 	"github.com/ensoria/gofake/pkg/faker/core"
 	"github.com/ensoria/gofake/pkg/faker/generator/image"
@@ -24,6 +26,17 @@ var _ = Describe("Image", func() {
 	imgFk := image.New(coreRand, global)
 
 	Describe("Binary", func() {
+		It("generates and logs with a standalone image that has no random source", func() {
+			DeferCleanup(fakerlog.SetLogger, fakerlog.DefaultLogger())
+			var output bytes.Buffer
+			fakerlog.SetLogger(log.New(&output, "", 0))
+
+			data, err := image.New(nil, global).Binary(1, 1, "unsupported_format")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(data).NotTo(BeEmpty())
+			Expect(output.String()).To(ContainSubstring("(*Image).Binary]"))
+		})
+
 		It("should return specified image binary data", func() {
 			r, err := imgFk.Binary(100, 100, image.JPG)
 			img, format, _ := stdimage.Decode(bytes.NewReader(r))

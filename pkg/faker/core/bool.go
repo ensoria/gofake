@@ -10,14 +10,16 @@ import (
 // RandBool provides methods for generating random boolean values.
 // ランダムな真偽値を生成するメソッドを提供する構造体。
 type RandBool struct {
-	rand *rand.Rand
+	rand     *rand.Rand
+	reporter *log.Reporter
 }
 
 // NewRandBool creates a new RandBool instance with the given random source.
 // 指定されたランダムソースで新しいRandBoolインスタンスを作成する。
 func NewRandBool(rand *rand.Rand) *RandBool {
 	return &RandBool{
-		rand,
+		rand:     rand,
+		reporter: defaultReporter(),
 	}
 }
 
@@ -33,7 +35,7 @@ func (r *RandBool) Evenly() bool {
 func (r *RandBool) WeightedToTrue(weight float32) bool {
 	if weight < 0 || weight > 1 {
 		errMsg := fmt.Sprintf("Invalid weight: %f", weight)
-		log.WrongUsage(errMsg, 1)
+		r.reporter.WrongUsage(errMsg, 1)
 		return false
 	}
 	return r.rand.Float32() < weight

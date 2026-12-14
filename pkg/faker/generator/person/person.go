@@ -1,7 +1,6 @@
 package person
 
 import (
-	"github.com/ensoria/gofake/pkg/faker/common/log"
 	"github.com/ensoria/gofake/pkg/faker/common/util"
 	"github.com/ensoria/gofake/pkg/faker/core"
 	"github.com/ensoria/gofake/pkg/faker/provider"
@@ -30,7 +29,7 @@ func New(rand *core.Rand, localized *provider.Localized) *Person {
 // ランダムな男性のファーストネームを返す。
 func (p *Person) FirstNameMale() string {
 	if len(p.data.FirstNameMales) == 0 {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	return p.rand.Slice.StrElem(p.data.FirstNameMales)
@@ -41,7 +40,7 @@ func (p *Person) FirstNameMale() string {
 // ランダムな女性のファーストネームを返す。
 func (p *Person) FirstNameFemale() string {
 	if len(p.data.FirstNameFemales) == 0 {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	return p.rand.Slice.StrElem(p.data.FirstNameFemales)
@@ -52,7 +51,7 @@ func (p *Person) FirstNameFemale() string {
 // ランダムなファーストネームを返す（男女等確率）。
 func (p *Person) FirstName() string {
 	if len(p.data.FirstNameFemales) == 0 || len(p.data.FirstNameMales) == 0 {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 
@@ -67,7 +66,7 @@ func (p *Person) FirstName() string {
 // ランダムなラストネームを返す。
 func (p *Person) LastName() string {
 	if len(p.data.LastNames) == 0 {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 
@@ -79,7 +78,7 @@ func (p *Person) LastName() string {
 // ランダムな男性の敬称を返す。
 func (p *Person) TitleMale() string {
 	if len(p.data.TitleMales) == 0 {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	return p.rand.Slice.StrElem(p.data.TitleMales)
@@ -90,7 +89,7 @@ func (p *Person) TitleMale() string {
 // ランダムな女性の敬称を返す。
 func (p *Person) TitleFemale() string {
 	if len(p.data.TitleFemales) == 0 {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	return p.rand.Slice.StrElem(p.data.TitleFemales)
@@ -101,7 +100,7 @@ func (p *Person) TitleFemale() string {
 // ランダムな敬称を返す（男女等確率）。
 func (p *Person) Title() string {
 	if len(p.data.TitleFemales) == 0 || len(p.data.TitleMales) == 0 {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 
@@ -116,7 +115,7 @@ func (p *Person) Title() string {
 // ランダムな名前の接尾辞を返す（例: Jr., PhD）。
 func (p *Person) Suffix() string {
 	if len(p.data.Suffixes) == 0 {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 
@@ -128,13 +127,13 @@ func (p *Person) Suffix() string {
 // ロケール固有のフォーマットを使ってランダムにフォーマットされた男性のフルネームを返す。
 func (p *Person) MaleName() string {
 	if len(p.data.MaleNameFormats) == 0 {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 
 	format := p.rand.Slice.StrElem(p.data.MaleNameFormats)
 	nameData := p.data.CreateNameMale(p)
-	return util.RenderTemplate(format, nameData)
+	return util.RenderTemplateWithReporter(format, nameData, p.rand.Reporter())
 }
 
 // FemaleName returns a randomly formatted female full name using locale-specific formats.
@@ -142,13 +141,13 @@ func (p *Person) MaleName() string {
 // ロケール固有のフォーマットを使ってランダムにフォーマットされた女性のフルネームを返す。
 func (p *Person) FemaleName() string {
 	if len(p.data.FemaleNameFormats) == 0 {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 
 	format := p.rand.Slice.StrElem(p.data.FemaleNameFormats)
 	nameData := p.data.CreateNameFemale(p)
-	return util.RenderTemplate(format, nameData)
+	return util.RenderTemplateWithReporter(format, nameData, p.rand.Reporter())
 }
 
 // Name returns a randomly formatted full name (male or female with equal probability).
@@ -156,7 +155,7 @@ func (p *Person) FemaleName() string {
 // ランダムにフォーマットされたフルネームを返す（男女等確率）。
 func (p *Person) Name() string {
 	if (len(p.data.MaleNameFormats) == 0) || (len(p.data.FemaleNameFormats) == 0) {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 
@@ -178,7 +177,7 @@ func (p *Person) SSN() string {
 // ランダムな男性のカタカナのファーストネームを返す（ja_JPロケール用）。
 func (p *Person) FirstKanaNameMale() string {
 	if len(p.data.FirstKanaNameMales) == 0 {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	return p.rand.Slice.StrElem(p.data.FirstKanaNameMales)
@@ -189,7 +188,7 @@ func (p *Person) FirstKanaNameMale() string {
 // ランダムな女性のカタカナのファーストネームを返す（ja_JPロケール用）。
 func (p *Person) FirstKanaNameFemale() string {
 	if len(p.data.FirstKanaNameFemales) == 0 {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	return p.rand.Slice.StrElem(p.data.FirstKanaNameFemales)
@@ -200,7 +199,7 @@ func (p *Person) FirstKanaNameFemale() string {
 // ランダムなカタカナのファーストネームを返す（男女等確率）。
 func (p *Person) FirstKanaName() string {
 	if len(p.data.FirstKanaNameFemales) == 0 || len(p.data.FirstKanaNameMales) == 0 {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 
@@ -215,7 +214,7 @@ func (p *Person) FirstKanaName() string {
 // ランダムなカタカナのラストネームを返す（ja_JPロケール用）。
 func (p *Person) LastKanaName() string {
 	if len(p.data.LastKanaNames) == 0 {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 
@@ -237,13 +236,13 @@ func (p *Person) supportsFemaleKanaName() bool {
 // ランダムにフォーマットされた男性のカタカナのフルネームを返す。
 func (p *Person) MaleKanaName() string {
 	if !p.supportsMaleKanaName() {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 
 	format := p.rand.Slice.StrElem(p.data.MaleNameFormats)
 	nameData := p.data.CreateKanaNameMale(p)
-	return util.RenderTemplate(format, nameData)
+	return util.RenderTemplateWithReporter(format, nameData, p.rand.Reporter())
 }
 
 // FemaleKanaName returns a randomly formatted female full name in katakana.
@@ -253,13 +252,13 @@ func (p *Person) MaleKanaName() string {
 // ランダムにフォーマットされた女性のカタカナのフルネームを返す。
 func (p *Person) FemaleKanaName() string {
 	if !p.supportsFemaleKanaName() {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 
 	format := p.rand.Slice.StrElem(p.data.FemaleNameFormats)
 	nameData := p.data.CreateKanaNameFemale(p)
-	return util.RenderTemplate(format, nameData)
+	return util.RenderTemplateWithReporter(format, nameData, p.rand.Reporter())
 }
 
 // KanaName returns a randomly formatted full name in katakana (male or female with equal probability).
@@ -269,7 +268,7 @@ func (p *Person) FemaleKanaName() string {
 // ランダムにフォーマットされたカタカナのフルネームを返す（男女等確率）。
 func (p *Person) KanaName() string {
 	if !p.supportsMaleKanaName() || !p.supportsFemaleKanaName() {
-		log.UnavailableLocale(1)
+		p.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 

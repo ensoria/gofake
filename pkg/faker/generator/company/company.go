@@ -3,7 +3,6 @@ package company
 import (
 	"fmt"
 
-	"github.com/ensoria/gofake/pkg/faker/common/log"
 	"github.com/ensoria/gofake/pkg/faker/common/util"
 	"github.com/ensoria/gofake/pkg/faker/core"
 	"github.com/ensoria/gofake/pkg/faker/provider"
@@ -32,7 +31,7 @@ func New(rand *core.Rand, localized *provider.Localized) *Company {
 // ロケールデータからランダムな会社名を返す。
 func (c *Company) CompanyName() string {
 	if len(c.data.CompanyNames) == 0 {
-		log.UnavailableLocale(1)
+		c.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	return c.rand.Slice.StrElem(c.data.CompanyNames)
@@ -44,7 +43,7 @@ func (c *Company) CompanyName() string {
 // ランダムな会社名の接頭辞を返す。
 func (c *Company) CompanyPrefix() string {
 	if len(c.data.CompanyPrefixes) == 0 {
-		log.UnavailableLocale(1)
+		c.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	return c.rand.Slice.StrElem(c.data.CompanyPrefixes)
@@ -55,7 +54,7 @@ func (c *Company) CompanyPrefix() string {
 // ランダムな会社名の接尾辞を返す。
 func (c *Company) CompanySuffix() string {
 	if len(c.data.CompanySuffixes) == 0 {
-		log.UnavailableLocale(1)
+		c.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	return c.rand.Slice.StrElem(c.data.CompanySuffixes)
@@ -66,13 +65,13 @@ func (c *Company) CompanySuffix() string {
 // ロケール固有のフォーマットを使ってランダムにフォーマットされた会社名を返す。
 func (c *Company) Name() string {
 	if len(c.data.CompanyFormats) == 0 {
-		log.UnavailableLocale(1)
+		c.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 
 	format := c.rand.Slice.StrElem(c.data.CompanyFormats)
 	nameData := c.data.CreateCompany(c)
-	return util.RenderTemplate(format, nameData)
+	return util.RenderTemplateWithReporter(format, nameData, c.rand.Reporter())
 
 }
 
@@ -81,7 +80,7 @@ func (c *Company) Name() string {
 // ランダムな役職名を返す。
 func (c *Company) JobTitleName() string {
 	if len(c.data.JobTitleNames) == 0 {
-		log.UnavailableLocale(1)
+		c.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	return c.rand.Slice.StrElem(c.data.JobTitleNames)
@@ -92,13 +91,13 @@ func (c *Company) JobTitleName() string {
 // ロケール固有のフォーマットを使ってランダムにフォーマットされた役職を返す。
 func (c *Company) JobTitle() string {
 	if len(c.data.JobTitleFormats) == 0 {
-		log.UnavailableLocale(1)
+		c.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 
 	format := c.rand.Slice.StrElem(c.data.JobTitleFormats)
 	nameData := c.data.CreateJobTitle(c)
-	return util.RenderTemplate(format, nameData)
+	return util.RenderTemplateWithReporter(format, nameData, c.rand.Reporter())
 }
 
 // EINPrefix returns a random EIN (Employer Identification Number) prefix.
@@ -106,7 +105,7 @@ func (c *Company) JobTitle() string {
 // ランダムなEIN（雇用者識別番号）の接頭辞を返す。
 func (c *Company) EINPrefix() string {
 	if len(c.data.EINPrefixes) == 0 {
-		log.UnavailableLocale(1)
+		c.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	return c.rand.Slice.StrElem(c.data.EINPrefixes)
@@ -117,7 +116,7 @@ func (c *Company) EINPrefix() string {
 // when a logger is configured.
 func (c *Company) EIN() string {
 	if c.data == nil || len(c.data.EINPrefixes) == 0 {
-		log.UnavailableLocale(1)
+		c.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	prefix := c.EINPrefix()

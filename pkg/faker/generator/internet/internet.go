@@ -67,7 +67,7 @@ func (i *Internet) UserName() string {
 	baseFormat := i.rand.Slice.StrElem(i.data.UserNameFormats)
 	format := i.rand.Str.AlphaDigitsLike(baseFormat)
 	userName := i.data.CreateUserName(i)
-	return util.RenderTemplate(format, userName)
+	return util.RenderTemplateWithReporter(format, userName, i.rand.Reporter())
 }
 
 // DomainWord returns a random lowercase last name with straight and curly
@@ -98,7 +98,7 @@ func (i *Internet) DomainName() string {
 func (i *Internet) Email() string {
 	format := i.rand.Slice.StrElem(i.data.EmailFormats)
 	data := i.data.CreateEmail(i)
-	return util.RenderTemplate(format, data)
+	return util.RenderTemplateWithReporter(format, data, i.rand.Reporter())
 }
 
 // Password generates a random password string.
@@ -156,7 +156,7 @@ func (i *Internet) URL() string {
 		Slug:       i.Slug(defaultSlugWordCount, true),
 	}
 
-	return util.RenderTemplate(format, data)
+	return util.RenderTemplateWithReporter(format, data, i.rand.Reporter())
 }
 
 type urlData struct {

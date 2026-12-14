@@ -10,7 +10,8 @@ import (
 // RandNum provides methods for generating random numeric values.
 // ランダムな数値を生成するメソッドを提供する構造体。
 type RandNum struct {
-	rand *rand.Rand
+	rand     *rand.Rand
+	reporter *log.Reporter
 }
 
 type orderable interface {
@@ -33,14 +34,15 @@ type orderable interface {
 // 指定されたランダムソースで新しいRandNumインスタンスを作成する。
 func NewRandNum(rand *rand.Rand) *RandNum {
 	return &RandNum{
-		rand,
+		rand:     rand,
+		reporter: defaultReporter(),
 	}
 }
 
 // IntBt returns a random integer between min and max (inclusive).
 // min以上max以下のランダムな整数を返す。maxは含まれる。
 func (r *RandNum) IntBt(min int, max int) int {
-	randMax, err := randMaxRange(min, max)
+	randMax, err := randMaxRange(min, max, r.reporter)
 	if err != nil {
 		return 0
 	}
@@ -50,7 +52,7 @@ func (r *RandNum) IntBt(min int, max int) int {
 // Int32Bt returns a random int32 between min and max (inclusive).
 // min以上max以下のランダムなint32を返す。maxは含まれる。
 func (r *RandNum) Int32Bt(min int32, max int32) int32 {
-	randMax, err := randMaxRange(min, max)
+	randMax, err := randMaxRange(min, max, r.reporter)
 	if err != nil {
 		return 0
 	}
@@ -60,7 +62,7 @@ func (r *RandNum) Int32Bt(min int32, max int32) int32 {
 // Int64Bt returns a random int64 between min and max (inclusive).
 // min以上max以下のランダムなint64を返す。maxは含まれる。
 func (r *RandNum) Int64Bt(min int64, max int64) int64 {
-	randMax, err := randMaxRange(min, max)
+	randMax, err := randMaxRange(min, max, r.reporter)
 	if err != nil {
 		return 0
 	}
@@ -71,7 +73,7 @@ func (r *RandNum) Int64Bt(min int64, max int64) int64 {
 // The result may approximate max but will never equal it.
 // min以上max未満のランダムなfloat32を返す。maxの近似値になることはあるが、maxを返すことはない。
 func (r *RandNum) Float32Bt(min float32, max float32) float32 {
-	randMax, err := randMaxRange(min, max)
+	randMax, err := randMaxRange(min, max, r.reporter)
 	if err != nil {
 		return 0
 	}
@@ -82,7 +84,7 @@ func (r *RandNum) Float32Bt(min float32, max float32) float32 {
 // The result may approximate max but will never equal it.
 // min以上max未満のランダムなfloat64を返す。maxの近似値になることはあるが、maxを返すことはない。
 func (r *RandNum) Float64Bt(min float64, max float64) float64 {
-	randMax, err := randMaxRange(min, max)
+	randMax, err := randMaxRange(min, max, r.reporter)
 	if err != nil {
 		return 0
 	}
@@ -92,11 +94,11 @@ func (r *RandNum) Float64Bt(min float64, max float64) float64 {
 // randMaxRange returns the range (max - min) for use with Intn() and similar functions.
 // This is a shared helper for all numeric types.
 // Intn()などに渡すためのランダム値の範囲（max - min）を返す。全ての数値型で共通の処理。
-func randMaxRange[N orderable](min N, max N) (N, error) {
+func randMaxRange[N orderable](min, max N, reporter *log.Reporter) (N, error) {
 	var err error
 	if min >= max {
 		errMsg := fmt.Sprintf("Invalid range: min=%v, max=%v", min, max)
-		log.WrongUsage(errMsg, 2)
+		reporter.WrongUsage(errMsg, 2)
 		err = fmt.Errorf("%s", errMsg)
 	}
 

@@ -17,14 +17,16 @@ import (
 // RandTimeはtime.Timeやtime.Durationの値を直接返す。
 
 type RandTime struct {
-	rand *rand.Rand
+	rand     *rand.Rand
+	reporter *log.Reporter
 }
 
 // NewRandTime creates a new RandTime instance with the given random source.
 // 指定されたランダムソースで新しいRandTimeインスタンスを作成する。
 func NewRandTime(rand *rand.Rand) *RandTime {
 	return &RandTime{
-		rand,
+		rand:     rand,
+		reporter: defaultReporter(),
 	}
 }
 
@@ -41,7 +43,7 @@ func (r *RandTime) PastFuture() time.Time {
 func (r *RandTime) PastFrom(from time.Time) time.Time {
 	if from.After(time.Now()) {
 		errMsg := fmt.Sprintf("Invalid past time: from=%#v", from)
-		log.WrongUsage(errMsg, 1)
+		r.reporter.WrongUsage(errMsg, 1)
 		return time.Time{}
 	}
 	return r.TimeRange(from, time.Now())
@@ -59,7 +61,7 @@ func (r *RandTime) Past() time.Time {
 func (r *RandTime) FutureTo(to time.Time) time.Time {
 	if to.Before(time.Now()) {
 		errMsg := fmt.Sprintf("Invalid future time: to=%#v", to)
-		log.WrongUsage(errMsg, 1)
+		r.reporter.WrongUsage(errMsg, 1)
 		return time.Time{}
 	}
 	return r.TimeRange(time.Now(), to)
@@ -77,7 +79,7 @@ func (r *RandTime) Future() time.Time {
 func (r *RandTime) TimeRange(from time.Time, to time.Time) time.Time {
 	if from.After(to) {
 		errMsg := fmt.Sprintf("Invalid range: from=%#v, to=%#v", from, to)
-		log.WrongUsage(errMsg, 1)
+		r.reporter.WrongUsage(errMsg, 1)
 		return time.Time{}
 	}
 	diff := to.Sub(from)
@@ -126,7 +128,7 @@ func (r *RandTime) DurationTo(to time.Duration) time.Duration {
 func (r *RandTime) DurationRange(from time.Duration, to time.Duration) time.Duration {
 	if from > to {
 		errMsg := fmt.Sprintf("Invalid range: from=%#v, to=%#v", from, to)
-		log.WrongUsage(errMsg, 1)
+		r.reporter.WrongUsage(errMsg, 1)
 		return 0
 	}
 	diff := to - from

@@ -27,11 +27,11 @@ const kanaTestSeed = 42
 
 func expectKanaUnavailable(locale *provider.Localized, method string, generate func(*person.Person) string) {
 	GinkgoHelper()
-	source := core.NewRand(util.SeededRand(kanaTestSeed))
 	control := core.NewRand(util.SeededRand(kanaTestSeed))
 	var warnings bytes.Buffer
+	DeferCleanup(fakerlog.SetLogger, fakerlog.DefaultLogger())
 	fakerlog.SetLogger(log.New(&warnings, "", 0))
-	defer fakerlog.SetLogger(nil)
+	source := core.NewRand(util.SeededRand(kanaTestSeed))
 
 	Expect(generate(person.New(source, locale))).To(BeEmpty())
 	Expect(strings.Count(warnings.String(), "\n")).To(Equal(1))

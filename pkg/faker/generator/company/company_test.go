@@ -94,10 +94,11 @@ var _ = Describe("Company", func() {
 
 		It("logs one unavailable-locale warning from EIN", func() {
 			var output bytes.Buffer
+			DeferCleanup(fakerlog.SetLogger, fakerlog.DefaultLogger())
 			fakerlog.SetLogger(log.New(&output, "", 0))
-			DeferCleanup(func() { fakerlog.SetLogger(nil) })
 
-			company.New(coreRand, ja_JP.New()).EIN()
+			source := core.NewRand(util.RandSeed())
+			company.New(source, ja_JP.New()).EIN()
 			Expect(strings.Count(output.String(), "\n")).To(Equal(1))
 			Expect(output.String()).To(ContainSubstring("This method is not available for the current locale."))
 			Expect(output.String()).To(ContainSubstring("(*Company).EIN]"))

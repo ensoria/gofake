@@ -21,14 +21,16 @@ var allRunes = []rune(letters + numbers + specialChars)
 // RandStr provides methods for generating random strings.
 // ランダムな文字列を生成するメソッドを提供する構造体。
 type RandStr struct {
-	rand *rand.Rand
+	rand     *rand.Rand
+	reporter *log.Reporter
 }
 
 // NewRandStr creates a new RandStr instance with the given random source.
 // 指定されたランダムソースで新しいRandStrインスタンスを作成する。
 func NewRandStr(rand *rand.Rand) *RandStr {
 	return &RandStr{
-		rand,
+		rand:     rand,
+		reporter: defaultReporter(),
 	}
 }
 
@@ -69,7 +71,7 @@ func (r *RandStr) SpecialChar() string {
 func (r *RandStr) RandomASCII(length int) string {
 	if length < 0 {
 		errMsg := fmt.Sprintf("Invalid length: %d", length)
-		log.WrongUsage(errMsg, 1)
+		r.reporter.WrongUsage(errMsg, 1)
 		return ""
 	}
 	var result string
@@ -84,7 +86,7 @@ func (r *RandStr) RandomASCII(length int) string {
 func (r *RandStr) AlphaRange(min int, max int) string {
 	if (min < 0) || (max < 0) || (min > max) || (min == max) {
 		errMsg := fmt.Sprintf("Invalid range: min=%d, max=%d", min, max)
-		log.WrongUsage(errMsg, 1)
+		r.reporter.WrongUsage(errMsg, 1)
 		return ""
 	}
 	randomMax := r.rand.Intn(max-min+1) + min
@@ -100,7 +102,7 @@ func (r *RandStr) AlphaRange(min int, max int) string {
 func (r *RandStr) AlphaFixedLength(length int) string {
 	if length < 0 {
 		errMsg := fmt.Sprintf("Invalid length: %d", length)
-		log.WrongUsage(errMsg, 1)
+		r.reporter.WrongUsage(errMsg, 1)
 		return ""
 	}
 	var result string

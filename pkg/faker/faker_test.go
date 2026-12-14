@@ -56,7 +56,7 @@ var _ = DescribeTable("Faker constructors expose stable generators",
 	func(create func() *faker.Faker) {
 		expectStableGenerators(create())
 	},
-	Entry("Create", faker.Create),
+	Entry("Create", func() *faker.Faker { return faker.Create() }),
 	Entry("CreateWithLocale", func() *faker.Faker { return faker.CreateWithLocale(ja_JP.New()) }),
 	Entry("CreateWithSeed", func() *faker.Faker { return faker.CreateWithSeed(testSeed) }),
 	Entry("CreateWithLocaleAndSeed", func() *faker.Faker { return faker.CreateWithLocaleAndSeed(ja_JP.New(), testSeed) }),

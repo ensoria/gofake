@@ -36,13 +36,13 @@ func CreateWithLocaleAndSeed(localized *provider.Localized, seed int64, opts ...
 - 1 回のパースまたは実行が失敗したとき、そのレンダリングは部分出力を破棄して `""` を返す。失敗段階を含むエラーで原因を `%w` によりラップし、設定されたロガーとハンドラーへ各 1 回伝える。ハンドラーは生成の呼び出し内で同期的に実行する。入れ子の生成では、子のレンダリングの失敗をその時点で通知する。親のテンプレートが実行できれば、その結果は従来どおり返す。
 - 候補やコールバックの欠落に由来する利用不可の警告、コアと画像の警告、正常なレンダー結果の空文字は失敗通知の対象外とする。レンダリングは `text/template` の既定の実行規則に従う。同じ Faker を複数の goroutine で使う場合は、呼び出し側が共有乱数源を使う処理を直列化する。
 
-- [ ] `options_test.go` で既定の無出力、構築時に取り込んだ既定値 A、変更後の既定値 B、個別上書き、明示的な `nil`、同じオプションの反復を検証する。コア警告、利用不可の警告、画像の補正警告、レンダー失敗を、出力先が異なる Faker で発生させる。ログの混線がなく、レンダー失敗だけが個別ハンドラーに届くことを確認する。既定値はテスト終了時に元に戻す。ログを出す既存テストのうち共有生成器を使う箇所は、既定を設定してから生成器を作る。住所生成で子テンプレートだけが壊れた場合は、親の処理が完了し、子の失敗通知が 1 回届くことを確認する。
-- [ ] `common/util/util_test.go` で、正常な `{{.Name}}` と正常な空テンプレートは通知 0 回、構文エラーの `{{` と構造体にないフィールドを参照する `prefix {{.Missing}}` はそれぞれ `""` を返して通知 1 回とする。パース・実行ごとの文脈と元のエラーのラップを確認する。ロガー・ハンドラーの片方だけを設定した場合も、設定した通知先まで届くことを確認する。
-- [ ] `gofake` で `go test ./pkg/faker ./pkg/faker/common/...` を実行し、新 API の未実装または新ケースの失敗を確認する。
-- [ ] `SetLogger` の既定ポインタを `atomic.Pointer` で同期する。`common/log` に `DefaultLogger() *stdlog.Logger` と `NewReporter(logger *stdlog.Logger, handler func(error)) *Reporter` を置く。Faker の生成時に既定ロガーを一度読み、オプションを適用して 1 個の `Reporter` を構築する。明示的な `nil` を含め後のオプションを優先する。パッケージ関数として直接使うログ API は呼び出し時の既定ロガーを使う。
-- [ ] 既存の `*core.Rand` を経由して同じ `Reporter` を Faker 配下に渡す。構成用の `core.NewRandWithReporter(*rand.Rand, *fakerlog.Reporter) *Rand` と `(*Rand).Reporter() *fakerlog.Reporter` を用意する。警告を出すコア子生成器にも同じものを設定する。ログのファイル・行とメソッド名の取得は一元化し、追加したラッパーの深さを補正する。呼び出し元を取得できない場合もメッセージを残す。
-- [ ] `util.RenderTemplate(format string, data any) string` は単体利用の入口として提供し、生成器は `RenderTemplateWithReporter(format string, data any, reporter *fakerlog.Reporter) string` を使う。パース、バッファへの実行、失敗時のログと通知を一元化する。全呼び出し元を移行し、文字列 API と乱数の消費順を保つ。
-- [ ] `common/log/log_suite_test.go` を追加し、`log_test.go` は外部テストパッケージに置く。既定ロガーの変更と個別 Faker の構築・出力を並行させる。乱数源とログ出力先は各 Faker で独立させる。代表的な警告で呼び出し元とメソッド名を検証し、情報を取得できない場合もメッセージを確認する。gofake で `go test -race ./pkg/faker/...` が通ることを確認する。
+- [x] `options_test.go` で既定の無出力、構築時に取り込んだ既定値 A、変更後の既定値 B、個別上書き、明示的な `nil`、同じオプションの反復を検証する。コア警告、利用不可の警告、画像の補正警告、レンダー失敗を、出力先が異なる Faker で発生させる。ログの混線がなく、レンダー失敗だけが個別ハンドラーに届くことを確認する。既定値はテスト終了時に元に戻す。ログを出す既存テストのうち共有生成器を使う箇所は、既定を設定してから生成器を作る。住所生成で子テンプレートだけが壊れた場合は、親の処理が完了し、子の失敗通知が 1 回届くことを確認する。
+- [x] `common/util/util_test.go` で、正常な `{{.Name}}` と正常な空テンプレートは通知 0 回、構文エラーの `{{` と構造体にないフィールドを参照する `prefix {{.Missing}}` はそれぞれ `""` を返して通知 1 回とする。パース・実行ごとの文脈と元のエラーのラップを確認する。ロガー・ハンドラーの片方だけを設定した場合も、設定した通知先まで届くことを確認する。
+- [x] `gofake` で `go test ./pkg/faker ./pkg/faker/common/...` を実行し、新 API の未実装または新ケースの失敗を確認する。
+- [x] `SetLogger` の既定ポインタを `atomic.Pointer` で同期する。`common/log` に `DefaultLogger() *stdlog.Logger` と `NewReporter(logger *stdlog.Logger, handler func(error)) *Reporter` を置く。Faker の生成時に既定ロガーを一度読み、オプションを適用して 1 個の `Reporter` を構築する。明示的な `nil` を含め後のオプションを優先する。パッケージ関数として直接使うログ API は呼び出し時の既定ロガーを使う。
+- [x] 既存の `*core.Rand` を経由して同じ `Reporter` を Faker 配下に渡す。構成用の `core.NewRandWithReporter(*rand.Rand, *fakerlog.Reporter) *Rand` と `(*Rand).Reporter() *fakerlog.Reporter` を用意する。警告を出すコア子生成器にも同じものを設定する。ログのファイル・行とメソッド名の取得は一元化し、追加したラッパーの深さを補正する。呼び出し元を取得できない場合もメッセージを残す。
+- [x] `util.RenderTemplate(format string, data any) string` は単体利用の入口として提供し、生成器は `RenderTemplateWithReporter(format string, data any, reporter *fakerlog.Reporter) string` を使う。パース、バッファへの実行、失敗時のログと通知を一元化する。全呼び出し元を移行し、文字列 API と乱数の消費順を保つ。
+- [x] `common/log/log_suite_test.go` を追加し、`log_test.go` は外部テストパッケージに置く。既定ロガーの変更と個別 Faker の構築・出力を並行させる。乱数源とログ出力先は各 Faker で独立させる。代表的な警告で呼び出し元とメソッド名を検証し、情報を取得できない場合もメッセージを確認する。gofake で `go test -race ./pkg/faker/...` が通ることを確認する。
 
 ## 2. ロケール別の公開メソッド
 
