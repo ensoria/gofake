@@ -104,9 +104,9 @@ Go 1.26.4 の arm64 環境で、公開 API の引数やカスタムプロバイ�
 
 IBAN の口座番号部分（BBAN）は最大 30 文字。国コードと検査数字を含む全体は最大 34 文字。 [SWIFT IBAN Registry](https://www.swift.com/sites/default/files/files/iban-registry-v101.pdf#page=7)
 
-- [ ] `generator/payment/payment_test.go` でカスタム定義の表の再現入力に加え、各要素は上限内でも合計が 31 になる場合を検証する。不正定義では空文字と警告が返ることを確認する。有効な合計 30 のカスタム定義では、34 文字でチェックサムの合う結果を確認する。
-- [ ] `Payment.IBAN` の書式展開前に、各要素の文字クラス（`a`、`n`、`c`）、正の繰り返し数、合計 30 文字以内を検証する。繰り返し数を残りの許容文字数と比較してから加算する。有効な定義の生成順と、書式が未登録の場合の既定書式を維持する。
-- [ ] gofake で `go test -count=1 ./pkg/faker/generator/payment` と `go test -count=1 ./pkg/faker/...` を通す。
+- [x] `generator/payment/payment_test.go` でカスタム定義の表の再現入力に加え、各要素は上限内でも合計が 31 になる場合を検証する。不正定義では空文字と警告が返ることを確認する。有効な合計 30 のカスタム定義では、34 文字でチェックサムの合う結果を確認する。
+- [x] `Payment.IBAN` の書式展開前に、各要素の文字クラス（`a`、`n`、`c`）、正の繰り返し数、合計 30 文字以内を検証する。繰り返し数を残りの許容文字数と比較してから加算する。有効な定義の生成順と、書式が未登録の場合の既定書式を維持する。
+- [x] gofake で `go test -count=1 ./pkg/faker/generator/payment` と `go test -count=1 ./pkg/faker/...` を通す。
 
 ## 2. ロケール別の公開メソッド
 

@@ -9,3 +9,8 @@
 
 - [ ] `Slug(math.MaxInt/32, false)` と `ConvertToAnySlice(make([]struct{}, math.MaxInt/32))` は、Go 1.26.4 の darwin/arm64 で `makeslice: len out of range` を起こす。出力に必要なバイト数は `int` に収まるため、v0.0.10 の算術オーバーフロー検査を通過する。
 - [ ] Go ランタイムが割り当てを拒否するサイズの扱いを決め、両 API に回帰テストを追加する。変換元の `[]struct{}` はゼロサイズの要素で、再現時に大量のメモリを確保せずに済む。
+
+## ゼロ寸法の画像を生成したときの結果が形式で異なる
+
+- [ ] `Binary(0, 1, format)` と `Object(0, 1, format)` で、JPEG と GIF は成功し、PNG は `invalid image size: 0x1` を返すことを確認した。現在はゼロ寸法を各形式のエンコーダーまで渡している。
+- [ ] ゼロ寸法を受理するかを決め、`Binary`、`Object`、`Base64` の共通経路に反映する。幅と高さがそれぞれ 0 の場合を各形式の Ginkgo テストで確認する。

@@ -1,6 +1,7 @@
 package payment
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -12,7 +13,8 @@ import (
 const (
 	defaultExpirationDateFormat = "01/06" // Go time format: MM/YY
 	defaultCardSeparator        = "-"
-	defaultIBANLength           = 24
+	defaultBBANLength           = 24
+	maxBBANLength               = 30
 	expirationValidMonths       = 36
 	upperLetters                = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 )
@@ -153,6 +155,7 @@ func (p *Payment) CreditCardDetailsResult(valid bool, holderName string) *Credit
 // IBAN generates an International Bank Account Number (IBAN).
 // countryCode is an ISO 3166-1 alpha-2 country code. If empty, a random country is selected.
 // prefix is an optional prefix for the bank account number portion.
+// It returns an empty string if the selected format is invalid.
 // See: http://en.wikipedia.org/wiki/International_Bank_Account_Number
 //
 // 国際銀行口座番号（IBAN）を生成する。
@@ -164,21 +167,15 @@ func (p *Payment) IBAN(countryCode string, prefix string) string {
 	}
 
 	format, hasFormat := p.data.IBANFormats[countryCode]
-
-	// Calculate total length from format
-	length := 0
 	if !hasFormat {
-		length = defaultIBANLength
-		format = [][2]any{{"n", defaultIBANLength}}
-	} else {
-		for _, part := range format {
-			count := part[1].(int)
-			length += count
-		}
+		format = [][2]any{{"n", defaultBBANLength}}
 	}
 
-	// Expand format into a string of character classes
-	expandedFormat := p.expandIBANFormat(format)
+	expandedFormat, err := expandIBANFormat(format)
+	if err != nil {
+		p.rand.Reporter().WrongUsage(fmt.Sprintf("Invalid IBAN format for %q (%v)", countryCode, err), 1)
+		return ""
+	}
 
 	// Generate result starting with prefix
 	result := prefix
@@ -246,17 +243,36 @@ func (p *Payment) SWIFTBICNumber() string {
 	return result.String()
 }
 
-// expandIBANFormat expands an IBAN format definition into a string of character classes.
-//
-// IBANフォーマット定義を文字クラスの文字列に展開する。
-func (p *Payment) expandIBANFormat(format [][2]any) string {
+// expandIBANFormat validates the BBAN definition before expanding its character classes.
+func expandIBANFormat(format [][2]any) (string, error) {
+	if len(format) == 0 {
+		return "", errors.New("no BBAN parts")
+	}
+
+	length := 0
+	for index, part := range format {
+		class, ok := part[0].(string)
+		if !ok || (class != "a" && class != "n" && class != "c") {
+			return "", fmt.Errorf("invalid character class in BBAN part %d", index+1)
+		}
+		count, ok := part[1].(int)
+		if !ok || count <= 0 {
+			return "", fmt.Errorf("invalid repeat count in BBAN part %d", index+1)
+		}
+		if count > maxBBANLength-length {
+			return "", fmt.Errorf("BBAN length exceeds %d characters", maxBBANLength)
+		}
+		length += count
+	}
+
 	var expanded strings.Builder
+	expanded.Grow(length)
 	for _, item := range format {
 		class := item[0].(string)
 		count := item[1].(int)
 		expanded.WriteString(strings.Repeat(class, count))
 	}
-	return expanded.String()
+	return expanded.String(), nil
 }
 
 // randomUpperLetter returns a random uppercase letter (A-Z).
