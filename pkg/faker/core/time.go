@@ -138,7 +138,6 @@ func (r *RandTime) DurationRange(from time.Duration, to time.Duration) time.Dura
 		r.reporter.WrongUsage(errMsg, 1)
 		return 0
 	}
-	diff := to - from
-	randomDiff := time.Duration(r.rand.Int63n(int64(diff + 1)))
-	return from + randomDiff
+	span := uint64(to) - uint64(from)
+	return time.Duration(uint64(from) + randomRangeOffset(r.rand, span))
 }

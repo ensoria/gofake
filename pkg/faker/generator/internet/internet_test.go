@@ -23,6 +23,17 @@ var _ = Describe("Internet", func() {
 
 	inet := internet.New(coreRand, g)
 
+	It("samples LocalIPv4 from a custom range with 2³¹ addresses", func() {
+		const seed = 42
+		data := global.New()
+		data.Internets.LocalIPBlocks = [][]string{{"0.0.0.0", "127.255.255.255"}}
+		generator := internet.New(core.NewRand(util.SeededRand(seed)), data)
+
+		address := generator.LocalIPv4().To4()
+		Expect(address).To(HaveLen(4))
+		Expect(address[0]).To(BeNumerically("<=", 127))
+	})
+
 	DescribeTable("derives hosts without apostrophes",
 		func(lastName, expectedWord string) {
 			const (

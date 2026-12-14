@@ -156,6 +156,43 @@ var _ = Describe("Tests for random time functions", func() {
 			Expect(r).To(BeNumerically(">=", 1*time.Second))
 			Expect(r).To(BeNumerically("<=", 2*time.Second))
 		})
+
+		DescribeTable("includes both bounds in wide ranges",
+			func(from, to time.Duration) {
+				generator := core.NewRandTime(rangeEndpointRand(int64(from), int64(to)))
+				Expect(generator.DurationRange(from, to)).To(Equal(from))
+				Expect(generator.DurationRange(from, to)).To(Equal(to))
+			},
+			Entry("zero to max", time.Duration(0), time.Duration(math.MaxInt64)),
+			Entry("min to a positive bound", time.Duration(math.MinInt64), time.Duration(1)),
+			Entry("full range", time.Duration(math.MinInt64), time.Duration(math.MaxInt64)),
+		)
+
+		DescribeTable("preserves seeded draws for ordinary ranges",
+			func(from, to time.Duration) {
+				const seed = 42
+				source := util.SeededRand(seed)
+				control := util.SeededRand(seed)
+				generator := core.NewRandTime(source)
+
+				Expect(generator.DurationRange(from, to)).To(Equal(from + time.Duration(control.Int63n(int64(to-from)+1))))
+				Expect(source.Int63()).To(Equal(control.Int63()))
+			},
+			Entry("crosses zero", -time.Second, 2*time.Second),
+			Entry("equal bounds", time.Second, time.Second),
+		)
+
+		It("warns about reversed bounds without drawing", func() {
+			const seed = 42
+			var output bytes.Buffer
+			source := util.SeededRand(seed)
+			reporter := fakerlog.NewReporter(log.New(&output, "", 0), nil)
+			generator := core.NewRandWithReporter(source, reporter).Time
+
+			Expect(generator.DurationRange(2*time.Second, time.Second)).To(BeZero())
+			Expect(output.String()).To(ContainSubstring("Invalid range"))
+			Expect(source.Int63()).To(Equal(util.SeededRand(seed).Int63()))
+		})
 	})
 })
 
