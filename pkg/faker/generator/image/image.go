@@ -3,6 +3,7 @@ package image
 import (
 	"bytes"
 	"encoding/base64"
+	"fmt"
 	"image"
 	"image/color"
 	"image/gif"
@@ -56,6 +57,7 @@ const MaxHeightWidth = 3840
 
 // Binary generates a white blank image as binary data.
 // Width and height should be 3840px or less.
+// Negative dimensions return an error.
 //
 // 白い空白画像をバイナリデータとして生成する。
 // 幅と高さは3840ピクセル以下にすること。
@@ -64,6 +66,10 @@ func (i *Image) Binary(width int, height int, format ImageFormat) ([]byte, error
 }
 
 func (i *Image) binary(width, height int, format ImageFormat) ([]byte, error) {
+	if width < 0 || height < 0 {
+		return nil, fmt.Errorf("image dimensions must be non-negative (width %d, height %d)", width, height)
+	}
+
 	// Attribute warnings to Binary, Object, or Base64.
 	const callerSkip = 2
 	imgWidth := width
@@ -110,6 +116,7 @@ func (i *Image) binary(width, height int, format ImageFormat) ([]byte, error) {
 
 // Object generates a white blank image as an image.Image object.
 // Width and height should be 3840px or less.
+// Negative dimensions return an error.
 //
 // 白い空白画像をimage.Imageオブジェクトとして生成する。
 // 幅と高さは3840ピクセル以下にすること。
@@ -125,6 +132,7 @@ func (i *Image) Object(width int, height int, format ImageFormat) (image.Image, 
 
 // Base64 generates a white blank image as a Base64-encoded string.
 // Width and height should be 3840px or less.
+// Negative dimensions return an error.
 //
 // 白い空白画像をBase64エンコードされた文字列として生成する。
 // 幅と高さは3840ピクセル以下にすること。

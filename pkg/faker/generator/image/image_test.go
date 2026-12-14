@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	stdimage "image"
 	"log"
+	"math"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -24,6 +25,29 @@ var _ = Describe("Image", func() {
 	}
 
 	imgFk := image.New(coreRand, global)
+
+	DescribeTable("rejects negative dimensions at every image entry point",
+		func(width, height int) {
+			const message = "image dimensions must be non-negative"
+
+			binary, err := imgFk.Binary(width, height, image.PNG)
+			Expect(err).To(MatchError(ContainSubstring(message)))
+			Expect(binary).To(BeNil())
+
+			object, err := imgFk.Object(width, height, image.PNG)
+			Expect(err).To(MatchError(ContainSubstring(message)))
+			Expect(object).To(BeNil())
+
+			encoded, err := imgFk.Base64(width, height, image.PNG)
+			Expect(err).To(MatchError(ContainSubstring(message)))
+			Expect(encoded).To(BeEmpty())
+		},
+		Entry("negative width", -1, 2),
+		Entry("negative height", 2, -1),
+		Entry("minimum int width", math.MinInt, 1),
+		Entry("minimum int height", 1, math.MinInt),
+		Entry("pixel buffer size overflows", -math.MaxInt, 2),
+	)
 
 	Describe("Binary", func() {
 		It("generates and logs with a standalone image that has no random source", func() {
