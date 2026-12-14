@@ -13,7 +13,7 @@
 - `UnavailableLocale()` の全廃は完了条件に含めない。対象メソッドの利用可否を型とアクセサで表現し、既存の共通生成器に残る有効な警告経路は維持する。`GeneralError` と `WrongUsage` は引き続き利用する。
 - 重点検証は、非対応ロケールのメソッドセット、部分的なカスタムデータ、`ja_JP` の通常名と完全住所、固定シードの呼び出し列、ログの分離、テンプレート失敗時の既存 DB 行の保持とする。
 - Ginkgo のテストは実装ファイルに対応させ、パッケージの既存 suite を再利用する。suite がなければパッケージに 1 つ追加する。Go のコードコメントは英語で書く。ソース、コメント、公開文書は開発用の計画書を参照しない。Git は読み取り専用とする。
-- 第 1 節のあとに `TimeRange` と `DurationTo` の修正を第 1a 節と第 1b 節の独立した Phase としてレビューし、第 2 節の API 移行に進む。第 3 節のランナーと第 4 節の文書・例を公開前に仕上げる。公開前の実装確認と、公開された依存を使う最終確認は第 5 節の別々の完了条件で扱う。
+- 第 1 節のあとに、第 1a 節から第 1f 節までの境界値修正を Phase ごとにレビューし、第 2 節の API 移行に進む。第 3 節のランナーと第 4 節の文書・例を公開前に仕上げる。公開前の実装確認と、公開された依存を使う最終確認は第 5 節の別々の完了条件で扱う。
 
 ## 1. Faker 単位のロガーとテンプレートの失敗通知
 
@@ -59,6 +59,46 @@ func CreateWithLocaleAndSeed(localized *provider.Localized, seed int64, opts ...
 - [x] `time_test.go` の既存 Ginkgo suite に、最初の `Int63()` で `math.MaxInt64`、以降は 0 を返すテスト用の `rand.Source` を使った回帰テストを追加する。上限を `time.Duration(math.MaxInt64)` にした最初の呼び出しが最大値、次の呼び出しが 0 を返すことを確認する。gofake で `go test -count=1 ./pkg/faker/core -ginkgo.focus=DurationTo` を実行し、修正前に `Int63n` のパニックで失敗することを確認する。
 - [x] `(*RandTime).DurationTo` は `to == math.MaxInt64` の場合に `Int63()` の結果を `time.Duration` にして返す。0 以上で最大値より小さい上限には従来の `Int63n(int64(to + 1))` を使う。
 - [x] 回帰テストのコマンドを再実行し、`go test -count=1 ./pkg/faker/...` でコアと Faker 全体を確認する。
+
+## 1c. DurationRange と整数範囲のオーバーフロー
+
+Go 1.26.4 の arm64 環境で、公開 API の引数やカスタムプロバイダーから乱数の上限や出力サイズに至る演算を確認した。以下の入力パターンでパニックを再現した。
+
+| API | 再現した入力 | 原因 | 修正する節 |
+| --- | --- | --- | --- |
+| `DurationRange`、`IntBt`、`Int32Bt`、`Int64Bt` | 各型の `[0, Max]`、`[Min, 1]`、`[Min, Max]` | `max - min` または両端を含めるための `+ 1` で符号付き乱数上限がオーバーフローする | 1c |
+| `LocalIPv4` | カスタム範囲 `0.0.0.0`〜`127.255.255.255` | 内部で `Int32Bt(0, math.MaxInt32)` を呼ぶ | 1c |
+| `AlphaRange` | `min = 0`、`max = math.MaxInt` | 両端を含む候補数が `int` を超える | 1d |
+| `Slug` | 固定語数で `math.MaxInt`、可変語数で `math.MaxInt/60 + 1` かつ倍率 60 | 固定語数ではスライスの必要バイト数、可変語数では倍率を掛ける中間値がオーバーフローする | 1d |
+| `ConvertToAnySlice` | 長さ `math.MaxInt` の `[]struct{}` | 入力の要素はゼロサイズだが、変換先の `[]any` の必要バイト数がオーバーフローする | 1d |
+| `Image.Binary`、`Object`、`Base64` | 幅または高さに `math.MinInt`、あるいは幅に `-math.MaxInt`、高さに 2 | 負の寸法が補正を通過し、矩形の辺の長さまたはピクセルバッファのサイズがオーバーフローする | 1e |
+| `Payment.IBAN` | カスタム定義 `{"nn", math.MaxInt}` または `{"n", math.MaxInt}` | 繰り返し文字列の積、または展開先の割り当て長が上限を超える | 1f |
+
+対象は `pkg/faker/core/{time,number}.go` と対応する Ginkgo テスト、`pkg/faker/generator/internet/internet_test.go`。数値と期間の両端を含む範囲を、一様な分布でサンプリングする。
+
+- [ ] `time_test.go` と `number_test.go` で表の境界値を回帰テストにする。固定乱数源で上下限がともに生成されること、広い範囲で範囲外の乱数を引き直すこと、通常の範囲では同じシードから従来と同じ値と後続の乱数が得られることを確認する。`DurationRange` の上下限が等しい場合も現行の乱数消費を維持する。既存の逆転した範囲の入力チェックを確認する。
+- [ ] 範囲の差を符号なし演算で求める。候補数を既存の乱数関数の符号付き引数で表現できる場合は、`Intn`、`Int31n`、`Int63n` の既存経路を使う。それより広い範囲は共有の内部処理で扱う。64 ビット全域は `Uint64()` の全出力を使い、その他の広い範囲は候補数未満の値を得るまで引き直して偏りを避ける。開始値の加算も符号なしで行い、最後に戻り値の型へ変換する。
+- [ ] カスタム `LocalIPBlocks` の再現範囲で `LocalIPv4()` が範囲内の IPv4 アドレスを返すことを確認する。gofake で `go test -count=1 ./pkg/faker/core ./pkg/faker/generator/internet` を実行する。ネイティブの `int` の幅の違いも確認するため、core のテストを Linux/386 向けにコンパイルする。
+
+## 1d. 文字列とスライスの生成サイズ
+
+- [ ] `core/string_test.go` で `AlphaRange(0, math.MaxInt)` を再現する。有効な上下限を確認した上で、候補数が `int` に収まらない場合は `WrongUsage` で警告し、乱数を消費せず空文字を返す。通常範囲のシード付き出力と後続の乱数を確認する。
+- [ ] `generator/internet/internet_test.go` で `Slug` の固定語数と可変語数それぞれの再現入力を検証する。可変語数では倍率を選んだ後、`nbWords > math.MaxInt / 倍率` を乗算前に確認する。固定・可変の両方で、文字列スライスの要素サイズを使って必要バイト数が `int` に収まるかを割り当て前に確認する。表現できない場合は警告して空文字を返す。0 以下を指定したときの既定語数、通常の倍率計算、`Slug` と `URL` の固定シード出力を確認する。
+- [ ] `common/util/util_test.go` で、長さ `math.MaxInt` の `[]struct{}` を実メモリの大量確保なしに作って `ConvertToAnySlice` のパニックを再現する。変換先のインターフェース値 1 個の実際のサイズを使い、長さと掛ける前に、必要バイト数が `int` で表現できるかを除算で判定する。表現できない場合は `nil` を返す。通常入力の値と順序、および空入力の非 `nil` の空スライスを確認する。
+- [ ] gofake で `go test -count=1 ./pkg/faker/core ./pkg/faker/common/util ./pkg/faker/generator/internet` を実行する。
+
+## 1e. 画像の寸法検証
+
+- [ ] `generator/image/image_test.go` に、幅と高さそれぞれが負の場合と、表の極値を使う回帰テストを追加する。`Binary`、`Object`、`Base64` すべてから、負の寸法を示すエラーとゼロ値が返ることを確認する。
+- [ ] 画像生成の共通経路で、矩形を作る前に負の寸法をエラーとして返す。正の寸法は既存の上限補正を適用し、既存のエンコード経路を使う。`go test -count=1 ./pkg/faker/generator/image` で回帰テストと既存の形式・寸法テストを確認する。
+
+## 1f. カスタム IBAN の定義サイズ
+
+IBAN の口座番号部分（BBAN）は最大 30 文字。国コードと検査数字を含む全体は最大 34 文字。 [SWIFT IBAN Registry](https://www.swift.com/sites/default/files/files/iban-registry-v101.pdf#page=7)
+
+- [ ] `generator/payment/payment_test.go` でカスタム定義の表の再現入力に加え、各要素は上限内でも合計が 31 になる場合を検証する。不正定義では空文字と警告が返ることを確認する。有効な合計 30 のカスタム定義では、34 文字でチェックサムの合う結果を確認する。
+- [ ] `Payment.IBAN` の書式展開前に、各要素の文字クラス（`a`、`n`、`c`）、正の繰り返し数、合計 30 文字以内を検証する。繰り返し数を残りの許容文字数と比較してから加算する。有効な定義の生成順と、書式が未登録の場合の既定書式を維持する。
+- [ ] gofake で `go test -count=1 ./pkg/faker/generator/payment` と `go test -count=1 ./pkg/faker/...` を通す。
 
 ## 2. ロケール別の公開メソッド
 
@@ -159,7 +199,7 @@ func RunAll(f faker.Faker, renderError func() error) ([]SeedResult, error)
 - [ ] `gofake/README.md` と `README.ja.md` の `Locale` 配下に、それぞれ `Locale-specific methods` と `ロケール固有メソッド` の節を追加する。第 2 節の表の 25 メソッドを、組み込みの `ja_JP` または `en_US` のどちらで使えるか分かる一覧にし、対応する取得 API も示す。ロケールを固定して `CreateJapanese()` または `CreateUS()` を使う Go コード例と、実行時に取得 API の `bool` を確認する Go コード例を載せる。組み込みロケールでの対応範囲を示し、必要なデータを持つカスタムプロバイダーでも取得できることを説明する。
 - [ ] `gofake/README.md` と `README.ja.md` のロケール、ロギング、該当生成器の記述を更新する。既定と個別のロガーの優先順位、テンプレート失敗時の空文字と通知の契約を記載する。`README.md` の追加・改訂文は英語で書き、作業前からある README の差分を保ちながら該当箇所を更新する。
 - [ ] `gofake/docs/migration/v0.0.9-to-v0.0.10.md` と `v0.0.9-to-v0.0.10.ja.md` を作る。表の旧メソッドを専用型・取得 API に対応付ける。部分的なカナ氏名や住所データで必要になる追加項目、コールバックを具体型からインターフェースへ移す例、`SetLogger` の適用時点、シードランナーの扱いを含める。コンストラクタを旧シグネチャの関数値として代入している場合は、クロージャで呼び出す例を示す。
-- [ ] `gofake/CHANGELOG.md` に v0.0.10 を追加し、移動したメソッドを破壊的変更として記載する。ロガーとレンダーエラー通知の追加、`TimeRange` の同一時刻境界と `DurationTo` の最大値の修正を記録し、日英の移行ガイドにリンクする。
+- [ ] `gofake/CHANGELOG.md` に v0.0.10 を追加し、移動したメソッドを破壊的変更として記載する。ロガーとレンダーエラー通知の追加、および第 1a〜1f 節の境界値修正を記録し、日英の移行ガイドにリンクする。該当する Go API コメントと日英の README で、範囲の端点、生成サイズの制約、負の画像寸法や不正な IBAN 定義を渡したときの結果を説明する。
 - [ ] `encli/README.md` の seed 節に、CLI バイナリと利用プロジェクトの encli・gofake 依存の更新手順を英語で記載する。利用プロジェクトは新しい Seeder 契約を含む encli と gofake v0.0.10 を使い、既存の `Seed` を `([]T, error)` の戻り値に移行することを示す。
 - [ ] `ensoria-template/README.md` に、`--locale` が `Seed` に渡す既定の Faker `f` のロケールを選ぶことを英語で記載する。複数のロケールを併用する場合や、Seeder 内の途中から別のロケールが必要になった場合は、`f` を既定の Faker として維持し、`faker.CreateWithLocale` で目的のロケールの Faker を追加する。短い例で既定の `f` と追加の Faker を併用し、追加の Faker に `WithRenderErrorHandler` を設定して、受け取った失敗を `Seed` の `error` として返す手順を示す。
 - [ ] 3 モジュールのソース・コメント・公開文書を検索し、共通型を通した旧呼び出しと開発用計画書への参照が残っていないこと、日英の移行ガイドへのリンクが解決することを確認する。専用型の現行コード、移行ガイドの移行前コード、過去の変更履歴にあるメソッド名は有効な記載として扱う。
