@@ -1,87 +1,83 @@
 package person_test
 
 import (
-	"bytes"
-	"log"
-	"strings"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	fakerlog "github.com/ensoria/gofake/pkg/faker/common/log"
 	"github.com/ensoria/gofake/pkg/faker/common/util"
 	"github.com/ensoria/gofake/pkg/faker/core"
 	"github.com/ensoria/gofake/pkg/faker/generator/person"
 	"github.com/ensoria/gofake/pkg/faker/provider"
-	"github.com/ensoria/gofake/pkg/faker/provider/locale/de_DE"
-	"github.com/ensoria/gofake/pkg/faker/provider/locale/en_CA"
-	"github.com/ensoria/gofake/pkg/faker/provider/locale/en_GB"
-	"github.com/ensoria/gofake/pkg/faker/provider/locale/en_IN"
 	"github.com/ensoria/gofake/pkg/faker/provider/locale/en_US"
-	"github.com/ensoria/gofake/pkg/faker/provider/locale/fr_FR"
 	"github.com/ensoria/gofake/pkg/faker/provider/locale/ja_JP"
 	"github.com/ensoria/gofake/pkg/faker/testutil"
 )
 
 const kanaTestSeed = 42
 
-func expectKanaUnavailable(locale *provider.Localized, method string, generate func(*person.Person) string) {
-	GinkgoHelper()
-	control := core.NewRand(util.SeededRand(kanaTestSeed))
-	var warnings bytes.Buffer
-	DeferCleanup(fakerlog.SetLogger, fakerlog.DefaultLogger())
-	fakerlog.SetLogger(log.New(&warnings, "", 0))
-	source := core.NewRand(util.SeededRand(kanaTestSeed))
-
-	Expect(generate(person.New(source, locale))).To(BeEmpty())
-	Expect(strings.Count(warnings.String(), "\n")).To(Equal(1))
-	Expect(warnings.String()).To(ContainSubstring("This method is not available for the current locale."))
-	Expect(warnings.String()).To(ContainSubstring("(*Person)." + method + "]"))
-	Expect(source.Num.Int()).To(Equal(control.Num.Int()))
-}
-
 var _ = Describe("Person", func() {
 	localized := en_US.New()
 	coreRand := core.NewRand(util.RandSeed())
 	p := person.New(coreRand, localized)
 
-	DescribeTable("handles unavailable kana names without consuming randomness",
-		func(newLocale func() *provider.Localized) {
-			locale := newLocale()
-			expectKanaUnavailable(locale, "MaleKanaName", (*person.Person).MaleKanaName)
-			expectKanaUnavailable(locale, "FemaleKanaName", (*person.Person).FemaleKanaName)
-			expectKanaUnavailable(locale, "KanaName", (*person.Person).KanaName)
-		},
-		Entry("en_US", en_US.New),
-		Entry("de_DE", de_DE.New),
-		Entry("en_CA", en_CA.New),
-		Entry("en_GB", en_GB.New),
-		Entry("en_IN", en_IN.New),
-		Entry("fr_FR", fr_FR.New),
-		Entry("missing people provider", func() *provider.Localized { return &provider.Localized{} }),
-	)
-
-	It("supports explicit requests when only male kana names are configured", func() {
-		locale := ja_JP.New()
-		locale.People.CreateKanaNameFemale = nil
-		expectKanaUnavailable(locale, "FemaleKanaName", (*person.Person).FemaleKanaName)
-		expectKanaUnavailable(locale, "KanaName", (*person.Person).KanaName)
-		Expect(person.New(coreRand, locale).MaleKanaName()).NotTo(BeEmpty())
-	})
-
-	It("supports explicit requests when only female kana names are configured", func() {
-		locale := ja_JP.New()
-		locale.People.MaleNameFormats = nil
-		expectKanaUnavailable(locale, "MaleKanaName", (*person.Person).MaleKanaName)
-		expectKanaUnavailable(locale, "KanaName", (*person.Person).KanaName)
-		Expect(person.New(coreRand, locale).FemaleKanaName()).NotTo(BeEmpty())
-	})
+	usPerson := person.NewUS(p)
 
 	It("preserves the seeded ja_JP kana sequence", func() {
-		names := person.New(core.NewRand(util.SeededRand(kanaTestSeed)), ja_JP.New())
+		names, ok := person.New(core.NewRand(util.SeededRand(kanaTestSeed)), ja_JP.New()).Kana()
+		Expect(ok).To(BeTrue())
 		Expect(names.MaleKanaName()).To(Equal("サカモト ヒデキ"))
 		Expect(names.FemaleKanaName()).To(Equal("ヤマモト ヨウコ"))
 		Expect(names.KanaName()).To(Equal("ヤマグチ ハルカ"))
+	})
+
+	DescribeTable("exposes titles independently of name suffixes",
+		func(locale *provider.Localized, hasSuffixes bool) {
+			person := person.New(coreRand, locale)
+			titles, ok := person.Titles()
+			Expect(ok).To(BeTrue())
+			Expect(titles).NotTo(BeNil())
+			suffixes, ok := person.NameSuffixes()
+			Expect(ok).To(Equal(hasSuffixes))
+			if hasSuffixes {
+				Expect(suffixes).NotTo(BeNil())
+			} else {
+				Expect(suffixes).To(BeNil())
+			}
+		},
+		Entry("built-in en_US", en_US.New(), true),
+		Entry("custom titles and suffixes", &provider.Localized{People: &provider.People{
+			TitleMales: []string{"Dr."}, TitleFemales: []string{"Prof."}, Suffixes: []string{"Jr."},
+		}}, true),
+		Entry("custom titles only", &provider.Localized{People: &provider.People{
+			TitleMales: []string{"Dr."}, TitleFemales: []string{"Prof."},
+		}}, false),
+	)
+
+	It("lets an ordinary US name callback use an available title even when the feature is incomplete", func() {
+		locale := en_US.New()
+		locale.People.TitleMales = []string{"Dr."}
+		locale.People.TitleFemales = nil
+		locale.People.Suffixes = nil
+		locale.People.MaleNameFormats = []string{"{{.Title}}|{{.Suffix}}"}
+		names := person.New(coreRand, locale)
+
+		_, hasTitles := names.Titles()
+		_, hasSuffixes := names.NameSuffixes()
+		Expect(hasTitles).To(BeFalse())
+		Expect(hasSuffixes).To(BeFalse())
+		Expect(names.MaleName()).To(Equal("Dr.|"))
+	})
+
+	It("can compose ordinary Japanese names independently of kana data", func() {
+		locale := ja_JP.New()
+		locale.People.LastKanaNames = nil
+		names := person.New(coreRand, locale)
+		_, supported := names.Kana()
+		Expect(supported).To(BeFalse())
+		Expect(names.MaleName()).To(MatchRegexp(`^\S+ \S+$`))
+		Expect(names.FemaleName()).To(MatchRegexp(`^\S+ \S+$`))
+		Expect(locale.People.CreateNameMale(names)).To(BeAssignableToTypeOf(&ja_JP.JaJPPersonName{}))
+		Expect(locale.People.CreateNameFemale(names)).To(BeAssignableToTypeOf(&ja_JP.JaJPPersonName{}))
 	})
 
 	Describe("FirstNameMale", func() {
@@ -116,30 +112,29 @@ var _ = Describe("Person", func() {
 
 	Describe("TitleMale", func() {
 		It("should return a male title", func() {
-			r := p.TitleMale()
+			r := usPerson.TitleMale()
 			Expect(r).To(BeElementOf(en_US.TitleMales))
 		})
 	})
 
 	Describe("TitleFemale", func() {
 		It("should return a female title", func() {
-			r := p.TitleFemale()
+			r := usPerson.TitleFemale()
 			Expect(r).To(BeElementOf(en_US.TitleFemales))
 		})
 	})
 
 	Describe("Title", func() {
 		It("should return a title", func() {
-			r := p.Title()
+			r := usPerson.Title()
 
-			Expect(len(r)).To(BeNumerically(">", 0))
-			testutil.Output("Person.Title", r)
+			Expect(r).To(Or(BeElementOf(en_US.TitleMales), BeElementOf(en_US.TitleFemales)))
 		})
 	})
 
 	Describe("Suffix", func() {
 		It("should return a suffix", func() {
-			r := p.Suffix()
+			r := usPerson.Suffix()
 			Expect(r).To(BeElementOf(en_US.Suffixes))
 		})
 	})
@@ -177,7 +172,7 @@ var _ = Describe("Person", func() {
 	})
 
 	jaJP := ja_JP.New()
-	pJaJP := person.New(coreRand, jaJP)
+	pJaJP := person.NewJapanese(person.New(coreRand, jaJP))
 	Describe("FirstKanaNameMale", func() {
 		It("should return a male first kana name", func() {
 			r := pJaJP.FirstKanaNameMale()
@@ -195,8 +190,7 @@ var _ = Describe("Person", func() {
 	Describe("FirstKanaName", func() {
 		It("should return a first kana name", func() {
 			r := pJaJP.FirstKanaName()
-			Expect(len(r)).To(BeNumerically(">", 0))
-			testutil.Output("Person.FirstKanaName", r)
+			Expect(r).To(Or(BeElementOf(ja_JP.FirstKanaNameMales), BeElementOf(ja_JP.FirstKanaNameFemales)))
 		})
 	})
 
@@ -210,24 +204,21 @@ var _ = Describe("Person", func() {
 	Describe("MaleKanaName", func() {
 		It("should return a male kana name", func() {
 			r := pJaJP.MaleKanaName()
-			Expect(len(r)).To(BeNumerically(">", 0))
-			testutil.Output("Person.MaleKanaName", r)
+			Expect(r).To(MatchRegexp(`^[\p{Katakana}ー]+ [\p{Katakana}ー]+$`))
 		})
 	})
 
 	Describe("FemaleKanaName", func() {
 		It("should return a female kana name", func() {
 			r := pJaJP.FemaleKanaName()
-			Expect(len(r)).To(BeNumerically(">", 0))
-			testutil.Output("Person.FemaleKanaName", r)
+			Expect(r).To(MatchRegexp(`^[\p{Katakana}ー]+ [\p{Katakana}ー]+$`))
 		})
 	})
 
 	Describe("KanaName", func() {
 		It("should return a kana name", func() {
 			r := pJaJP.KanaName()
-			Expect(len(r)).To(BeNumerically(">", 0))
-			testutil.Output("Person.KanaName", r)
+			Expect(r).To(MatchRegexp(`^[\p{Katakana}ー]+ [\p{Katakana}ー]+$`))
 		})
 	})
 })

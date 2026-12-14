@@ -68,14 +68,16 @@ var _ = Describe("Faker options", func() {
 		fakerlog.SetLogger(log.New(&defaultLog, "", 0))
 		var notified []error
 		first := faker.CreateWithLocaleAndSeed(ja_JP.New(), testSeed)
-		second := faker.CreateWithLocaleAndSeed(localeWithNameFormat("{{"), testSeed,
+		locale := localeWithNameFormat("{{")
+		locale.Addresses.CityNames = nil
+		second := faker.CreateWithLocaleAndSeed(locale, testSeed,
 			faker.WithLogger(log.New(&instanceLog, "", 0)),
 			faker.WithRenderErrorHandler(func(err error) { notified = append(notified, err) }),
 		)
 
 		first.Bool().WeightedToTrue(-1)
-		Expect(first.Company().EIN()).To(BeEmpty())
-		Expect(second.Company().CompanyPrefix()).To(BeEmpty())
+		Expect(first.Address().State()).To(BeEmpty())
+		Expect(second.Address().CityName()).To(BeEmpty())
 		_, err := second.Image().Object(image.MaxHeightWidth+1, 1, image.PNG)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(second.Person().MaleName()).To(BeEmpty())
@@ -83,15 +85,15 @@ var _ = Describe("Faker options", func() {
 		Expect(notified[0]).To(MatchError(ContainSubstring("parse")))
 
 		Expect(defaultLog.String()).To(ContainSubstring("(*RandBool).WeightedToTrue]"))
-		Expect(defaultLog.String()).To(ContainSubstring("(*Company).EIN]"))
+		Expect(defaultLog.String()).To(ContainSubstring("(*Address).State]"))
 		Expect(defaultLog.String()).NotTo(ContainSubstring("Image width"))
 		Expect(defaultLog.String()).NotTo(ContainSubstring("parse"))
 		Expect(instanceLog.String()).To(ContainSubstring("Image width"))
 		Expect(instanceLog.String()).To(ContainSubstring("(*Image).Object]"))
 		Expect(instanceLog.String()).To(ContainSubstring("(*Person).MaleName]"))
-		Expect(instanceLog.String()).To(ContainSubstring("(*Company).CompanyPrefix]"))
+		Expect(instanceLog.String()).To(ContainSubstring("(*Address).CityName]"))
 		Expect(instanceLog.String()).NotTo(ContainSubstring("Invalid weight"))
-		Expect(instanceLog.String()).NotTo(ContainSubstring("(*Company).EIN]"))
+		Expect(instanceLog.String()).NotTo(ContainSubstring("(*Address).State]"))
 	})
 
 	It("uses the last option, including explicit nil", func() {
