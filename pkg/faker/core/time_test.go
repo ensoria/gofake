@@ -1,11 +1,14 @@
 package core_test
 
 import (
+	"bytes"
+	"log"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	fakerlog "github.com/ensoria/gofake/pkg/faker/common/log"
 	"github.com/ensoria/gofake/pkg/faker/common/util"
 	"github.com/ensoria/gofake/pkg/faker/core"
 	"github.com/ensoria/gofake/pkg/faker/testutil"
@@ -67,6 +70,25 @@ var _ = Describe("Tests for random time functions", func() {
 			Expect(r).To(BeTemporally(">=", past30Years))
 			Expect(r).To(BeTemporally("<=", future30Years))
 		})
+
+		from := time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
+		const jstOffsetSeconds = 9 * 60 * 60
+		DescribeTable("returns the starting time when both bounds represent the same instant",
+			func(to time.Time) {
+				const seed = 42
+				var output bytes.Buffer
+				source := util.SeededRand(seed)
+				control := util.SeededRand(seed)
+				reporter := fakerlog.NewReporter(log.New(&output, "", 0), nil)
+				generator := core.NewRandWithReporter(source, reporter).Time
+
+				Expect(generator.TimeRange(from, to)).To(Equal(from))
+				Expect(source.Int63()).To(Equal(control.Int63()))
+				Expect(output.String()).To(BeEmpty())
+			},
+			Entry("the same time value", from),
+			Entry("an equivalent time in another zone", from.In(time.FixedZone("JST", jstOffsetSeconds))),
+		)
 	})
 
 	Describe("Duration", func() {

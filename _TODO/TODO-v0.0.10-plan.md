@@ -48,9 +48,9 @@ func CreateWithLocaleAndSeed(localized *provider.Localized, seed int64, opts ...
 
 対象は `gofake/pkg/faker/core/time.go` と `time_test.go`。開始と終了が同じ瞬間の場合は、選べる時刻が 1 つなので `from` をそのまま返す。タイムゾーン表現が異なる同一時刻も含む。この場合は乱数を消費せず、警告も出さない。
 
-- [ ] `time_test.go` の既存 Ginkgo suite に、上下限が同じ時刻の場合と、同じ瞬間を別のタイムゾーンで表した場合の回帰テストを追加する。結果が `from` と一致し、呼び出し後の乱数が同じシードの対照と一致し、警告ログが空であることを確認する。gofake で `go test -count=1 ./pkg/faker/core -ginkgo.focus=TimeRange` を実行し、修正前に `Int63n(0)` のパニックで失敗することを確認する。
-- [ ] `(*RandTime).TimeRange` は `from.Equal(to)` の場合に乱数を呼ぶ前に `from` を返す。幅が正の範囲では既存の生成経路を使い、開始が終了より後の場合は従来どおり警告してゼロ値を返す。
-- [ ] 回帰テストのコマンドを再実行し、`go test -count=1 ./pkg/faker/...` でコアと Faker 全体を確認する。
+- [x] `time_test.go` の既存 Ginkgo suite に、上下限が同じ時刻の場合と、同じ瞬間を別のタイムゾーンで表した場合の回帰テストを追加する。結果が `from` と一致し、呼び出し後の乱数が同じシードの対照と一致し、警告ログが空であることを確認する。gofake で `go test -count=1 ./pkg/faker/core -ginkgo.focus=TimeRange` を実行し、修正前に `Int63n(0)` のパニックで失敗することを確認する。
+- [x] `(*RandTime).TimeRange` は `from.Equal(to)` の場合に乱数を呼ぶ前に `from` を返す。幅が正の範囲では既存の生成経路を使い、開始が終了より後の場合は従来どおり警告してゼロ値を返す。
+- [x] 回帰テストのコマンドを再実行し、`go test -count=1 ./pkg/faker/...` でコアと Faker 全体を確認する。
 
 ## 2. ロケール別の公開メソッド
 

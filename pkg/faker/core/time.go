@@ -74,9 +74,12 @@ func (r *RandTime) Future() time.Time {
 	return r.FutureTo(future30Years)
 }
 
-// TimeRange returns a random time within the specified range [from, to].
-// 指定された範囲[from, to]の中でランダムな日時を返す。
+// TimeRange returns a random time in [from, to).
+// If both bounds represent the same instant, it returns from without consuming randomness.
 func (r *RandTime) TimeRange(from time.Time, to time.Time) time.Time {
+	if from.Equal(to) {
+		return from
+	}
 	if from.After(to) {
 		errMsg := fmt.Sprintf("Invalid range: from=%#v, to=%#v", from, to)
 		r.reporter.WrongUsage(errMsg, 1)
