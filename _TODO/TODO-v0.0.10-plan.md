@@ -56,9 +56,9 @@ func CreateWithLocaleAndSeed(localized *provider.Localized, seed int64, opts ...
 
 対象は `gofake/pkg/faker/core/time.go` と `time_test.go`。`DurationTo(time.Duration(math.MaxInt64))` は `to + 1` のオーバーフローでパニックする。最大値を指定した場合も、0 から指定値までを両端を含めて生成できるようにする。
 
-- [ ] `time_test.go` の既存 Ginkgo suite に、最初の `Int63()` で `math.MaxInt64`、以降は 0 を返すテスト用の `rand.Source` を使った回帰テストを追加する。上限を `time.Duration(math.MaxInt64)` にした最初の呼び出しが最大値、次の呼び出しが 0 を返すことを確認する。gofake で `go test -count=1 ./pkg/faker/core -ginkgo.focus=DurationTo` を実行し、修正前に `Int63n` のパニックで失敗することを確認する。
-- [ ] `(*RandTime).DurationTo` は `to == math.MaxInt64` の場合に `Int63()` の結果を `time.Duration` にして返す。0 以上で最大値より小さい上限には従来の `Int63n(int64(to + 1))` を使う。
-- [ ] 回帰テストのコマンドを再実行し、`go test -count=1 ./pkg/faker/...` でコアと Faker 全体を確認する。
+- [x] `time_test.go` の既存 Ginkgo suite に、最初の `Int63()` で `math.MaxInt64`、以降は 0 を返すテスト用の `rand.Source` を使った回帰テストを追加する。上限を `time.Duration(math.MaxInt64)` にした最初の呼び出しが最大値、次の呼び出しが 0 を返すことを確認する。gofake で `go test -count=1 ./pkg/faker/core -ginkgo.focus=DurationTo` を実行し、修正前に `Int63n` のパニックで失敗することを確認する。
+- [x] `(*RandTime).DurationTo` は `to == math.MaxInt64` の場合に `Int63()` の結果を `time.Duration` にして返す。0 以上で最大値より小さい上限には従来の `Int63n(int64(to + 1))` を使う。
+- [x] 回帰テストのコマンドを再実行し、`go test -count=1 ./pkg/faker/...` でコアと Faker 全体を確認する。
 
 ## 2. ロケール別の公開メソッド
 

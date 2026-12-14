@@ -3,6 +3,8 @@ package core_test
 import (
 	"bytes"
 	"log"
+	"math"
+	"math/rand"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -137,6 +139,14 @@ var _ = Describe("Tests for random time functions", func() {
 
 			Expect(r).To(BeNumerically("<=", 1*time.Second))
 		})
+
+		It("includes both endpoints when the upper bound is the maximum duration", func() {
+			const limit = time.Duration(math.MaxInt64)
+			generator := core.NewRandTime(rand.New(&maxInt63OnceSource{}))
+
+			Expect(generator.DurationTo(limit)).To(Equal(limit))
+			Expect(generator.DurationTo(limit)).To(BeZero())
+		})
 	})
 
 	Describe("DurationRange", func() {
@@ -148,3 +158,19 @@ var _ = Describe("Tests for random time functions", func() {
 		})
 	})
 })
+
+type maxInt63OnceSource struct {
+	drawn bool
+}
+
+func (s *maxInt63OnceSource) Int63() int64 {
+	if s.drawn {
+		return 0
+	}
+	s.drawn = true
+	return math.MaxInt64
+}
+
+func (s *maxInt63OnceSource) Seed(_ int64) {
+	s.drawn = false
+}

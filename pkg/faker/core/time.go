@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"math"
 	"math/rand"
 	"time"
 
@@ -123,6 +124,9 @@ func (r *RandTime) DurationHour() time.Duration {
 // DurationTo returns a random duration up to the specified maximum (inclusive).
 // 指定した最大値以下のランダムなDurationを返す。toで指定した値も含まれる。
 func (r *RandTime) DurationTo(to time.Duration) time.Duration {
+	if to == math.MaxInt64 {
+		return time.Duration(r.rand.Int63())
+	}
 	return time.Duration(r.rand.Int63n(int64(to + 1)))
 }
 
