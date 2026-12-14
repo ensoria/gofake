@@ -13,7 +13,7 @@
 - `UnavailableLocale()` の全廃は完了条件に含めない。対象メソッドの利用可否を型とアクセサで表現し、既存の共通生成器に残る有効な警告経路は維持する。`GeneralError` と `WrongUsage` は引き続き利用する。
 - 重点検証は、非対応ロケールのメソッドセット、部分的なカスタムデータ、`ja_JP` の通常名と完全住所、固定シードの呼び出し列、ログの分離、テンプレート失敗時の既存 DB 行の保持とする。
 - Ginkgo のテストは実装ファイルに対応させ、パッケージの既存 suite を再利用する。suite がなければパッケージに 1 つ追加する。Go のコードコメントは英語で書く。ソース、コメント、公開文書は開発用の計画書を参照しない。Git は読み取り専用とする。
-- 第 1 節のあとに第 1a 節の `TimeRange` 修正を独立した Phase としてレビューし、第 2 節の API 移行に進む。第 3 節のランナーと第 4 節の文書・例を公開前に仕上げる。公開前の実装確認と、公開された依存を使う最終確認は第 5 節の別々の完了条件で扱う。
+- 第 1 節のあとに `TimeRange` と `DurationTo` の修正を第 1a 節と第 1b 節の独立した Phase としてレビューし、第 2 節の API 移行に進む。第 3 節のランナーと第 4 節の文書・例を公開前に仕上げる。公開前の実装確認と、公開された依存を使う最終確認は第 5 節の別々の完了条件で扱う。
 
 ## 1. Faker 単位のロガーとテンプレートの失敗通知
 
@@ -51,6 +51,14 @@ func CreateWithLocaleAndSeed(localized *provider.Localized, seed int64, opts ...
 - [x] `time_test.go` の既存 Ginkgo suite に、上下限が同じ時刻の場合と、同じ瞬間を別のタイムゾーンで表した場合の回帰テストを追加する。結果が `from` と一致し、呼び出し後の乱数が同じシードの対照と一致し、警告ログが空であることを確認する。gofake で `go test -count=1 ./pkg/faker/core -ginkgo.focus=TimeRange` を実行し、修正前に `Int63n(0)` のパニックで失敗することを確認する。
 - [x] `(*RandTime).TimeRange` は `from.Equal(to)` の場合に乱数を呼ぶ前に `from` を返す。幅が正の範囲では既存の生成経路を使い、開始が終了より後の場合は従来どおり警告してゼロ値を返す。
 - [x] 回帰テストのコマンドを再実行し、`go test -count=1 ./pkg/faker/...` でコアと Faker 全体を確認する。
+
+## 1b. DurationTo の最大値
+
+対象は `gofake/pkg/faker/core/time.go` と `time_test.go`。`DurationTo(time.Duration(math.MaxInt64))` は `to + 1` のオーバーフローでパニックする。最大値を指定した場合も、0 から指定値までを両端を含めて生成できるようにする。
+
+- [ ] `time_test.go` の既存 Ginkgo suite に、最初の `Int63()` で `math.MaxInt64`、以降は 0 を返すテスト用の `rand.Source` を使った回帰テストを追加する。上限を `time.Duration(math.MaxInt64)` にした最初の呼び出しが最大値、次の呼び出しが 0 を返すことを確認する。gofake で `go test -count=1 ./pkg/faker/core -ginkgo.focus=DurationTo` を実行し、修正前に `Int63n` のパニックで失敗することを確認する。
+- [ ] `(*RandTime).DurationTo` は `to == math.MaxInt64` の場合に `Int63()` の結果を `time.Duration` にして返す。0 以上で最大値より小さい上限には従来の `Int63n(int64(to + 1))` を使う。
+- [ ] 回帰テストのコマンドを再実行し、`go test -count=1 ./pkg/faker/...` でコアと Faker 全体を確認する。
 
 ## 2. ロケール別の公開メソッド
 
@@ -151,7 +159,7 @@ func RunAll(f faker.Faker, renderError func() error) ([]SeedResult, error)
 - [ ] `gofake/README.md` と `README.ja.md` の `Locale` 配下に、それぞれ `Locale-specific methods` と `ロケール固有メソッド` の節を追加する。第 2 節の表の 25 メソッドを、組み込みの `ja_JP` または `en_US` のどちらで使えるか分かる一覧にし、対応する取得 API も示す。ロケールを固定して `CreateJapanese()` または `CreateUS()` を使う Go コード例と、実行時に取得 API の `bool` を確認する Go コード例を載せる。組み込みロケールでの対応範囲を示し、必要なデータを持つカスタムプロバイダーでも取得できることを説明する。
 - [ ] `gofake/README.md` と `README.ja.md` のロケール、ロギング、該当生成器の記述を更新する。既定と個別のロガーの優先順位、テンプレート失敗時の空文字と通知の契約を記載する。`README.md` の追加・改訂文は英語で書き、作業前からある README の差分を保ちながら該当箇所を更新する。
 - [ ] `gofake/docs/migration/v0.0.9-to-v0.0.10.md` と `v0.0.9-to-v0.0.10.ja.md` を作る。表の旧メソッドを専用型・取得 API に対応付ける。部分的なカナ氏名や住所データで必要になる追加項目、コールバックを具体型からインターフェースへ移す例、`SetLogger` の適用時点、シードランナーの扱いを含める。コンストラクタを旧シグネチャの関数値として代入している場合は、クロージャで呼び出す例を示す。
-- [ ] `gofake/CHANGELOG.md` に v0.0.10 を追加し、移動したメソッドを破壊的変更として記載する。ロガーとレンダーエラー通知の追加、`TimeRange` の同一時刻境界の修正を記録し、日英の移行ガイドにリンクする。
+- [ ] `gofake/CHANGELOG.md` に v0.0.10 を追加し、移動したメソッドを破壊的変更として記載する。ロガーとレンダーエラー通知の追加、`TimeRange` の同一時刻境界と `DurationTo` の最大値の修正を記録し、日英の移行ガイドにリンクする。
 - [ ] `encli/README.md` の seed 節に、CLI バイナリと利用プロジェクトの encli・gofake 依存の更新手順を英語で記載する。利用プロジェクトは新しい Seeder 契約を含む encli と gofake v0.0.10 を使い、既存の `Seed` を `([]T, error)` の戻り値に移行することを示す。
 - [ ] `ensoria-template/README.md` に、`--locale` が `Seed` に渡す既定の Faker `f` のロケールを選ぶことを英語で記載する。複数のロケールを併用する場合や、Seeder 内の途中から別のロケールが必要になった場合は、`f` を既定の Faker として維持し、`faker.CreateWithLocale` で目的のロケールの Faker を追加する。短い例で既定の `f` と追加の Faker を併用し、追加の Faker に `WithRenderErrorHandler` を設定して、受け取った失敗を `Seed` の `error` として返す手順を示す。
 - [ ] 3 モジュールのソース・コメント・公開文書を検索し、共通型を通した旧呼び出しと開発用計画書への参照が残っていないこと、日英の移行ガイドへのリンクが解決することを確認する。専用型の現行コード、移行ガイドの移行前コード、過去の変更履歴にあるメソッド名は有効な記載として扱う。
