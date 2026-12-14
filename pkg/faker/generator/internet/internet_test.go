@@ -1,11 +1,18 @@
 package internet_test
 
 import (
+	"bytes"
+	"encoding/binary"
+	"log"
+	"math"
+	"math/rand"
+	"net"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	fakerlog "github.com/ensoria/gofake/pkg/faker/common/log"
 	"github.com/ensoria/gofake/pkg/faker/common/util"
 	"github.com/ensoria/gofake/pkg/faker/core"
 	"github.com/ensoria/gofake/pkg/faker/generator/internet"
@@ -25,14 +32,60 @@ var _ = Describe("Internet", func() {
 
 	It("samples LocalIPv4 from a custom range with 2³¹ addresses", func() {
 		const seed = 42
-		data := global.New()
-		data.Internets.LocalIPBlocks = [][]string{{"0.0.0.0", "127.255.255.255"}}
-		generator := internet.New(core.NewRand(util.SeededRand(seed)), data)
+		generator := internetWithLocalIPv4Range(core.NewRand(util.SeededRand(seed)), "0.0.0.0", "127.255.255.255")
 
 		address := generator.LocalIPv4().To4()
 		Expect(address).To(HaveLen(4))
 		Expect(address[0]).To(BeNumerically("<=", 127))
 	})
+
+	DescribeTable("LocalIPv4 includes both ends of ranges crossing the signed boundary",
+		func(from, to string, upperDraw int64) {
+			source := rand.New(&localIPv4TestSource{values: []int64{0, 0, 0, upperDraw}})
+			generator := internetWithLocalIPv4Range(core.NewRand(source), from, to)
+
+			Expect(generator.LocalIPv4().String()).To(Equal(from))
+			Expect(generator.LocalIPv4().String()).To(Equal(to))
+		},
+		Entry("adjacent addresses", "127.255.255.255", "128.0.0.0", int64(1)<<32),
+		Entry("full IPv4 range", "0.0.0.0", "255.255.255.255", int64(math.MaxUint32)),
+	)
+
+	DescribeTable("LocalIPv4 preserves seeded draws for ranges on one side of the signed boundary",
+		func(from, to string) {
+			const seed = 42
+			source := util.SeededRand(seed)
+			control := util.SeededRand(seed)
+			generator := internetWithLocalIPv4Range(core.NewRand(source), from, to)
+			lower := binary.BigEndian.Uint32(net.ParseIP(from).To4())
+			upper := binary.BigEndian.Uint32(net.ParseIP(to).To4())
+
+			control.Intn(1)
+			expected := lower + uint32(control.Int31n(int32(upper-lower)+1))
+			Expect(binary.BigEndian.Uint32(generator.LocalIPv4().To4())).To(Equal(expected))
+			Expect(source.Int63()).To(Equal(control.Int63()))
+		},
+		Entry("below the boundary", "10.0.0.0", "10.255.255.255"),
+		Entry("above the boundary", "192.168.0.0", "192.168.255.255"),
+	)
+
+	DescribeTable("LocalIPv4 warns about non-ascending ranges",
+		func(from, to string) {
+			const seed = 42
+			var output bytes.Buffer
+			reporter := fakerlog.NewReporter(log.New(&output, "", 0), nil)
+			source := util.SeededRand(seed)
+			control := util.SeededRand(seed)
+			generator := internetWithLocalIPv4Range(core.NewRandWithReporter(source, reporter), from, to)
+
+			Expect(generator.LocalIPv4().String()).To(Equal("0.0.0.0"))
+			Expect(output.String()).To(ContainSubstring("Invalid IPv4 range"))
+			control.Intn(1)
+			Expect(source.Int63()).To(Equal(control.Int63()))
+		},
+		Entry("descending across the boundary", "128.0.0.0", "127.255.255.255"),
+		Entry("equal bounds", "192.168.1.1", "192.168.1.1"),
+	)
 
 	DescribeTable("derives hosts without apostrophes",
 		func(lastName, expectedWord string) {
@@ -187,3 +240,24 @@ var _ = Describe("Internet", func() {
 		})
 	})
 })
+
+func internetWithLocalIPv4Range(source *core.Rand, from, to string) *internet.Internet {
+	data := global.New()
+	data.Internets.LocalIPBlocks = [][]string{{from, to}}
+	return internet.New(source, data)
+}
+
+type localIPv4TestSource struct {
+	values []int64
+	index  int
+}
+
+func (s *localIPv4TestSource) Int63() int64 {
+	value := s.values[s.index]
+	s.index++
+	return value
+}
+
+func (s *localIPv4TestSource) Seed(_ int64) {
+	s.index = 0
+}

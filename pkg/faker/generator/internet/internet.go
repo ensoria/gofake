@@ -3,6 +3,7 @@ package internet
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 	"net"
 	"strings"
 
@@ -193,15 +194,26 @@ func (i *Internet) IPv6() string {
 }
 
 // LocalIPv4 returns a random local/private IPv4 address.
+// Both endpoints of a configured ascending range are included.
 //
 // ランダムなローカル/プライベートIPv4アドレスを返す。
 func (i *Internet) LocalIPv4() net.IP {
 	lenIPBlocks := len(i.data.LocalIPBlocks)
 	ipBlock := i.data.LocalIPBlocks[i.rand.Num.Intn(lenIPBlocks)]
-	ipBlock0, _ := ipToUint32(ipBlock[0])
-	ipBlock1, _ := ipToUint32(ipBlock[1])
-	num := i.rand.Num.Int32Bt(int32(ipBlock0), int32(ipBlock1))
-	return uint32ToIP(uint32(num))
+	from, _ := ipToUint32(ipBlock[0])
+	to, _ := ipToUint32(ipBlock[1])
+	if from >= to {
+		i.rand.Reporter().WrongUsage(fmt.Sprintf("Invalid IPv4 range: from=%s, to=%s", ipBlock[0], ipBlock[1]), 1)
+		return uint32ToIP(0)
+	}
+
+	span := to - from
+	if span <= math.MaxInt32 {
+		offset := i.rand.Num.Int32Bt(0, int32(span))
+		return uint32ToIP(from + uint32(offset))
+	}
+	offset := i.rand.Num.Int64Bt(0, int64(span))
+	return uint32ToIP(from + uint32(offset))
 }
 
 // MACAddress returns a random MAC address string.
