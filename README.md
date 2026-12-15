@@ -19,6 +19,7 @@ This library is a Go port of the PHP [Faker](https://github.com/FakerPHP/Faker),
   - [Primitive generators](#primitive-generators)
   - [Global](#global)
   - [Locale](#locale)
+    - [Locale-specific methods](#locale-specific-methods)
   - [Global/Locale](#globallocale)
 
 ---
@@ -37,11 +38,15 @@ go get github.com/ensoria/gofake/pkg/faker
 
 ## Upgrading
 
+[Migrating from v0.0.9 to v0.0.10](docs/migration/v0.0.9-to-v0.0.10.md)
+
 [Migrating from v0.0.8 to v0.0.9](docs/migration/v0.0.8-to-v0.0.9.md)
 
 ## Creating a faker Instance
 
 The default locale is `en_US`. To select another locale, pass its provider to `CreateWithLocale`.
+
+For a fixed `ja_JP` or `en_US` locale, use `CreateJapanese` or `CreateUS` to call locale-specific methods directly. Use `CreateJapaneseWithSeed` or `CreateUSWithSeed` for reproducible output.
 
 ```go
 package main
@@ -63,22 +68,37 @@ func main() {
 
 ## Logging
 
-faker does not output any logs by default.
-If you want to output warning logs when calling methods that don't exist for the current locale or when using invalid arguments, set a logger with `SetLogger`.
+Logging is disabled by default. `fakerlog.SetLogger` supplies the default logger for subsequently created Faker instances and standalone core generators. Each instance keeps the logger chosen at construction. The `common/log` package functions and standalone `util.RenderTemplate` read the current default when called.
+
+`faker.WithLogger` overrides the default for one Faker. Pass `WithLogger(nil)` to silence that instance. When the same option is supplied multiple times, the last value takes effect.
 
 ```go
 import (
 	"log"
 	"os"
 
+	"github.com/ensoria/gofake/pkg/faker"
 	fakerlog "github.com/ensoria/gofake/pkg/faker/common/log"
 )
 
 // Example: output logs to stderr
 fakerlog.SetLogger(log.New(os.Stderr, "[faker] ", log.LstdFlags))
 
-// Disable logging (default)
-fakerlog.SetLogger(nil)
+f := faker.Create(faker.WithLogger(log.New(os.Stderr, "[fixture] ", log.LstdFlags)))
+f.Person().Name()
+```
+
+### Template errors
+
+`faker.WithRenderErrorHandler(func(error))` synchronously receives errors that wrap the underlying template parse or execution failure. Each failed render discards its partial output, returns `""`, and reports the error once to each configured destination.
+
+A nested render reports its own failure when it occurs. If the outer template succeeds, it still returns its result. The handler is independent of logging. Pass `WithRenderErrorHandler(nil)` to disable it. Invalid arguments, missing locale data, and successful empty renders do not trigger the handler.
+
+```go
+f := faker.Create(faker.WithRenderErrorHandler(func(err error) {
+	log.Printf("fake data generation failed: %v", err)
+}))
+f.Person().Name()
 ```
 
 ## Methods
@@ -100,6 +120,8 @@ f.Bool().WeightedToTrue(0.8) // example: true
 
 #### Num
 
+`IntBt`, `Int32Bt`, and `Int64Bt` include both endpoints and support the full range of their respective types. The lower bound must be less than the upper bound.
+
 ```go
 // Returns a random Int between 1 and 10 (inclusive)
 f.Num().IntBt(1, 10) // example: 5
@@ -118,6 +140,8 @@ f.Num().Intn(10)
 ```
 
 #### Str
+
+`AlphaRange(min, max)` selects a length from the inclusive range with `0 <= min < max`. It warns and returns an empty string if the number of possible lengths exceeds what an `int` can hold.
 
 ```go
 // Random character including alphabets, digits, and special characters
@@ -142,6 +166,10 @@ f.Str().AlphaDigitsLike("###-???-***-!!!-%%%") // example: "391-lwe-11u-$&(-457"
 ```
 
 #### Time
+
+- `TimeRange(from, to)` samples from `[from, to)`. If the bounds represent the same instant, it returns `from` without drawing a random value. For spans wider than a `time.Duration`, the sampled offset is limited to that type's maximum.
+- `DurationTo(to)` includes both 0 and the non-negative upper bound. It accepts `time.Duration(math.MaxInt64)` as the upper bound.
+- `DurationRange(from, to)` includes both endpoints, including signed ranges that span zero and ranges with equal bounds.
 
 ```go
 past30Years := time.Now().Add(-30 * 365 * 24 * time.Hour)
@@ -175,6 +203,8 @@ f.Time().DurationRange(1*time.Second, 2*time.Second) // example: 1.818209421s
 ```
 
 #### Slice
+
+`ConvertToAnySlice` in `pkg/faker/common/util` returns `nil` if the size in bytes of the resulting `[]any` exceeds what an `int` can hold.
 
 ```go
 
@@ -270,6 +300,8 @@ f.File().CopyFrom(destDir, srcFilePath, "txt", returnFullPath)
 
 ### Image
 
+`Binary`, `Base64`, and `Object` return an error for negative width or height. Their outputs in that case are `nil`, `""`, and `nil`, respectively.
+
 ```go
 // Binary image data
 binary, err := f.Image().Binary(100, 100, image.JPG)
@@ -283,6 +315,10 @@ obj, err := f.Image().Object(100, 100, image.JPG)
 ```
 
 ### Internet
+
+`LocalIPv4()` includes both endpoints of an ascending IPv4 range configured in `LocalIPBlocks`. Equal or reversed endpoints produce a warning and return `0.0.0.0`.
+
+`Slug` warns and returns an empty string if its variable word-count calculation or the size in bytes of its word slice exceeds what an `int` can hold.
 
 ```go
 f.Internet().UserName() // example: ayla.prosacco
@@ -360,6 +396,8 @@ f.Medical().BloodGroup() // example: "AB-"
 
 ### Payment
 
+Each part of a custom IBAN format uses `a` for letters, `n` for digits, or `c` for alphanumeric characters, with a positive repeat count. The bank account portion (BBAN) must be 1 to 30 characters long. An invalid format produces a warning and returns an empty string. Keep the prefix within the length of the format.
+
 ```go
 f.Payment().CreditCardType() // example: "Visa"
 
@@ -421,21 +459,58 @@ Data varies depending on the locale passed when creating the instance.
 
 Supported locales are `en_US`, `ja_JP`, `de_DE`, `en_GB`, `fr_FR`, `en_CA`, `en_IN`.
 
+### Locale-specific methods
+
+The table lists the built-in provider for each group of methods and the accessor to use with a common `*faker.Faker`. A custom provider can expose the same methods by supplying the required data.
+
+| Built-in locale | Common Faker accessor | Generation methods |
+| --- | --- | --- |
+| `ja_JP` | `Person().Kana()` | `FirstKanaNameMale()`, `FirstKanaNameFemale()`, `FirstKanaName()`, `LastKanaName()`, `MaleKanaName()`, `FemaleKanaName()`, `KanaName()` |
+| `ja_JP` | `Address().Prefectures()` | `Prefecture()` |
+| `ja_JP` | `Address().Wards()` | `WardSuffix()`, `WardName()`, `Ward()` |
+| `ja_JP` | `Address().Areas()` | `AreaName()`, `AreaNumber()`, `Area()` |
+| `ja_JP` | `Address().BuildingNames()` | `BuildingName()` |
+| `ja_JP` | `Address().RoomNumbers()` | `RoomNumber()` |
+| `ja_JP` | `Company().Prefixes()` | `CompanyPrefix()` |
+| `en_US` | `Person().Titles()` | `TitleMale()`, `TitleFemale()`, `Title()` |
+| `en_US` | `Person().NameSuffixes()` | `Suffix()` |
+| `en_US` | `Address().CityPrefixes()` | `CityPrefix()` |
+| `en_US` | `Address().StreetSuffixes()` | `StreetSuffix()` |
+| `en_US` | `Company().EINs()` | `EINPrefix()`, `EIN()` |
+
+When the locale is fixed, call the methods directly on the typed Faker.
+
+```go
+jp := faker.CreateJapanese()
+fmt.Println(jp.Person().KanaName(), jp.Address().Prefecture())
+
+us := faker.CreateUS()
+fmt.Println(us.Company().EIN())
+```
+
+When configuration selects a provider at runtime, check for the feature on the common Faker. The accessor returns `(nil, false)` if the provider lacks any required data.
+
+```go
+locale := ja_JP.New()
+f := faker.CreateWithLocale(locale)
+if kana, ok := f.Person().Kana(); ok {
+	fmt.Println(kana.KanaName())
+}
+```
+
+`EIN()` generates a synthetic U.S. Employer Identification Number.
+
 ### Address
 
 ```go
 f.Address().CitySuffix() // example: "land"
 // example ja_JP: "村"
 
-f.Address().CityPrefix() // example: "Port"
-
 f.Address().CityName() // example: "Crona"
 // example ja_JP: "日高"
 
 f.Address().City() // example: "Fayside"
 // example ja_JP: "天童市"
-
-f.Address().StreetSuffix() // example: "Parkways"
 
 f.Address().StreetName() // example: "Mraz"
 
@@ -463,24 +538,6 @@ f.Address().Address() // example:
 f.Address().Country() // example: "United States Minor Outlying Islands"
 // example ja_JP: "サウジアラビア"
 
-f.Address().Prefecture() // example: "佐賀県"
-
-f.Address().WardSuffix() // example: "区"
-
-f.Address().WardName() // example: "東"
-
-f.Address().Ward() // example: "北区"
-
-f.Address().AreaName() // example: "北小路"
-
-f.Address().AreaNumber() // example: "2-8-04"
-
-f.Address().Area() // example: "谷口町7丁目1番地610"
-
-f.Address().BuildingName() // example: "笹田"
-
-f.Address().RoomNumber() // example: "804"
-
 f.Address().Latitude() // example: 54.617171
 
 f.Address().Longitude() // example: 74.851822
@@ -491,13 +548,9 @@ f.Address().LocalCoordinates() // example: 82.130718, -121.140770
 
 ### Company
 
-`EIN()` generates a synthetic U.S. Employer Identification Number. It returns an empty string when the locale has no EIN prefix data.
-
 ```go
 f.Company().CompanyName() // example: "Reichel"
 // example ja_JP: "山口"
-f.Company().CompanyPrefix() // example: ""
-// example ja_JP: "株式会社"
 
 f.Company().CompanySuffix() // example: "Group"
 // example ja_JP: "有限会社"
@@ -507,10 +560,6 @@ f.Company().Name() // example: "Osinski-Schinner"
 f.Company().JobTitleName() // example: "Telecommunications Equipment Installer"
 
 f.Company().JobTitle() // example: "Airframe Mechanic"
-
-f.Company().EINPrefix() // example: "54"
-
-f.Company().EIN() // example: "52-9635645"
 
 ```
 
@@ -530,14 +579,6 @@ f.Person().FirstName() // example: "Ernesto"
 f.Person().LastName() // example: "Hauck"
 // example ja_JP: "桐山"
 
-f.Person().TitleMale() // example: "Prof."
-
-f.Person().TitleFemale() // example: "Miss"
-
-f.Person().Title() // example: "Dr."
-
-f.Person().Suffix() // example: "Jr."
-
 f.Person().MaleName() // example: "Charles Flatley"
 // example ja_JP: "山口 康弘"
 
@@ -548,27 +589,6 @@ f.Person().Name() // example: "Gregory Braun III"
 // example ja_JP: "佐藤 智也"
 
 f.Person().SSN() // example: "733-20-4400"
-
-f.Person().FirstKanaNameMale() // example: ""
-// example ja_JP: "タクマ"
-
-f.Person().FirstKanaNameFemale() // example: ""
-// example ja_JP: "ミキ"
-
-f.Person().FirstKanaName() // example: ""
-// example ja_JP: "ツバサ"
-
-f.Person().LastKanaName() // example: ""
-// example ja_JP: "スギヤマ"
-
-f.Person().MaleKanaName() // example: ""
-// example ja_JP: "コンドウ ケンイチ"
-
-f.Person().FemaleKanaName() // example: ""
-// example ja_JP: "サトウ ミキ"
-
-f.Person().KanaName() // example: ""
-// example ja_JP: "イダカ サトミ"
 
 ```
 

@@ -29,6 +29,7 @@ func NewRandNum(rand *rand.Rand) *RandNum {
 }
 
 // IntBt returns a random integer between min and max (inclusive).
+// It supports the full int range and returns 0 if min >= max.
 // min以上max以下のランダムな整数を返す。maxは含まれる。
 func (r *RandNum) IntBt(min int, max int) int {
 	if !validNumericRange(min, max, r.reporter) {
@@ -42,6 +43,7 @@ func (r *RandNum) IntBt(min int, max int) int {
 }
 
 // Int32Bt returns a random int32 between min and max (inclusive).
+// It supports the full int32 range and returns 0 if min >= max.
 // min以上max以下のランダムなint32を返す。maxは含まれる。
 func (r *RandNum) Int32Bt(min int32, max int32) int32 {
 	if !validNumericRange(min, max, r.reporter) {
@@ -55,6 +57,7 @@ func (r *RandNum) Int32Bt(min int32, max int32) int32 {
 }
 
 // Int64Bt returns a random int64 between min and max (inclusive).
+// It supports the full int64 range and returns 0 if min >= max.
 // min以上max以下のランダムなint64を返す。maxは含まれる。
 func (r *RandNum) Int64Bt(min int64, max int64) int64 {
 	if !validNumericRange(min, max, r.reporter) {

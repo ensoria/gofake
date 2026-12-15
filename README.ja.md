@@ -20,6 +20,7 @@ gofakeは、ランダムなダミーデータを作成するためのライブ�
   - [プリミティブ型の生成器](#プリミティブ型の生成器)
   - [Global](#global)
   - [Locale](#locale)
+    - [ロケール固有メソッド](#ロケール固有メソッド)
   - [Global/Locale](#globallocale)
 
 ---
@@ -38,11 +39,15 @@ go get github.com/ensoria/gofake/pkg/faker
 
 ## アップグレード
 
+[v0.0.9 から v0.0.10 への移行手順](docs/migration/v0.0.9-to-v0.0.10.ja.md)
+
 [v0.0.8 から v0.0.9 への移行手順](docs/migration/v0.0.8-to-v0.0.9.ja.md)
 
 ## fakerのインスタンス作成
 
 既定のロケールは `en_US` です。ロケールを指定するには、対応するパッケージの `New()` を `CreateWithLocale` に渡します。
+
+`ja_JP` または `en_US` に固定する場合、`CreateJapanese` または `CreateUS` を使うとロケール固有メソッドを直接呼び出せます。固定シードが必要な場合は `CreateJapaneseWithSeed` または `CreateUSWithSeed` を使います。
 
 ```go
 package main
@@ -64,22 +69,37 @@ func main() {
 
 ## ログ出力
 
-fakerはデフォルトではログを出力しません。
-ロケールに存在しないメソッドの呼び出しや、不正な引数の使用時に警告ログを出力したい場合は、`SetLogger`でロガーを設定してください。
+既定ではログを出力しません。`fakerlog.SetLogger` で、以後に作る Faker と単体のコア生成器の既定ロガーを指定できます。構築済みのインスタンスは、構築時の設定を使います。`common/log` のパッケージ関数と `util.RenderTemplate` は、呼び出し時点の既定ロガーを使います。
+
+`faker.WithLogger` は、その Faker のロガーを上書きします。`WithLogger(nil)` を指定すると、そのインスタンスのログを無効にできます。同じオプションを複数指定した場合は最後の指定が有効です。
 
 ```go
 import (
 	"log"
 	"os"
 
+	"github.com/ensoria/gofake/pkg/faker"
 	fakerlog "github.com/ensoria/gofake/pkg/faker/common/log"
 )
 
 // 標準エラー出力にログを出力する例
 fakerlog.SetLogger(log.New(os.Stderr, "[faker] ", log.LstdFlags))
 
-// ログ出力を無効にする（デフォルト）
-fakerlog.SetLogger(nil)
+f := faker.Create(faker.WithLogger(log.New(os.Stderr, "[fixture] ", log.LstdFlags)))
+f.Person().Name()
+```
+
+### テンプレートの失敗通知
+
+`faker.WithRenderErrorHandler(func(error))` はテンプレートのパースまたは実行が失敗したときに、元の原因をラップしたエラーを同期的に受け取ります。失敗したレンダリングは部分出力を破棄して `""` を返し、設定されたロガーとハンドラーに 1 回ずつ通知します。
+
+入れ子の生成でも、子のテンプレートが失敗した時点で通知します。親のテンプレートの実行が成功すれば、親の結果は返ります。ハンドラーはログ設定から独立しており、`WithRenderErrorHandler(nil)` で無効にできます。引数やロケールデータの警告、正常に生成された空文字についてはレンダーエラー通知は発生しません。
+
+```go
+f := faker.Create(faker.WithRenderErrorHandler(func(err error) {
+	log.Printf("fake data generation failed: %v", err)
+}))
+f.Person().Name()
 ```
 
 ## メソッド
@@ -101,6 +121,8 @@ f.Bool().WeightedToTrue(0.8) // example: true
 
 #### Num
 
+`IntBt`、`Int32Bt`、`Int64Bt` は両端を含み、それぞれの型の値域全体を指定できます。下限は上限より小さくする必要があります。
+
 ```go
 // 1から10までのIntを返します。引数に渡した数字が含まれた、ランダムなIntです。
 // 例えば、ここでは、1と10は、ランダムな値に含まれます。
@@ -120,6 +142,8 @@ f.Num().Intn(10)
 ```
 
 #### Str
+
+`AlphaRange(min, max)` は `0 <= min < max` の範囲から長さを両端を含めて選びます。候補となる長さの個数が `int` に収まらない場合は警告し、空文字を返します。
 
 ```go
 // アルファベット、数字、特殊文字を含むランダムな文字
@@ -144,6 +168,10 @@ f.Str().AlphaDigitsLike("###-???-***-!!!-%%%") // example: "391-lwe-11u-$&(-457"
 ```
 
 #### Time
+
+- `TimeRange(from, to)` は開始時刻を含み、終了時刻は範囲外です。両端が同じ瞬間を表す場合は、乱数を消費せずに `from` を返します。両端の差が `time.Duration` の最大値を超える場合、開始から選べる時刻までの幅はその最大値で制限されます。
+- `DurationTo(to)` は非負の上限を受け取ります。0 と指定した上限の両端を含み、上限には `time.Duration(math.MaxInt64)` も指定できます。
+- `DurationRange(from, to)` は両端を含み、負の期間から正の期間にまたがる範囲や、上下限が等しい範囲も扱います。
 
 ```go
 past30Years := time.Now().Add(-30 * 365 * 24 * time.Hour)
@@ -177,6 +205,8 @@ f.Time().DurationRange(1*time.Second, 2*time.Second) // example: 1.818209421s
 ```
 
 #### Slice
+
+`pkg/faker/common/util` の `ConvertToAnySlice` は、変換先の `[]any` に必要なバイト数が `int` に収まらない場合に `nil` を返します。
 
 ```go
 
@@ -272,6 +302,8 @@ f.File().CopyFrom(destDir, srcFilePath, "txt", returnFullPath)
 
 ### Image
 
+`Binary`、`Base64`、`Object` は負の幅や高さに対してエラーを返します。出力はそれぞれ `nil`、`""`、`nil` です。
+
 ```go
 // バイナリのイメージデータ
 binary, err := f.Image().Binary(100, 100, image.JPG)
@@ -285,6 +317,10 @@ obj, err := f.Image().Object(100, 100, image.JPG)
 ```
 
 ### Internet
+
+`LocalIPv4()` はカスタムの `LocalIPBlocks` に指定した昇順の IPv4 範囲から、両端を含めて選びます。両端が同じか逆順の場合は警告し、`0.0.0.0` を返します。
+
+`Slug` は、可変語数の計算または単語スライスの必要バイト数が `int` に収まらない場合に、警告して空文字を返します。
 
 ```go
 f.Internet().UserName() // example: ayla.prosacco
@@ -362,6 +398,8 @@ f.Medical().BloodGroup() // example: "AB-"
 
 ### Payment
 
+カスタムの IBAN 書式には、`a`（英字）、`n`（数字）、`c`（英数字）と正の繰り返し回数からなる要素を指定します。口座番号部分（BBAN）は全体で 1〜30 文字です。不正な書式では警告し、空文字を返します。接頭辞は書式の長さに収まるように指定してください。
+
 ```go
 f.Payment().CreditCardType() // example: "Visa"
 
@@ -423,21 +461,58 @@ f.UserAgent().LinuxProcessor() // example: "x86_64"
 
 対応ロケールは `en_US`、`ja_JP`、`de_DE`、`en_GB`、`fr_FR`、`en_CA`、`en_IN` です。
 
+### ロケール固有メソッド
+
+表は、各メソッドを提供する組み込みロケールと、共通の `*faker.Faker` から生成器を取得する方法を示します。カスタムプロバイダーでも、必要なデータを備えていれば取得できます。
+
+| 組み込みロケール | 共通 Faker からの取得 | 生成メソッド |
+| --- | --- | --- |
+| `ja_JP` | `Person().Kana()` | `FirstKanaNameMale()`, `FirstKanaNameFemale()`, `FirstKanaName()`, `LastKanaName()`, `MaleKanaName()`, `FemaleKanaName()`, `KanaName()` |
+| `ja_JP` | `Address().Prefectures()` | `Prefecture()` |
+| `ja_JP` | `Address().Wards()` | `WardSuffix()`, `WardName()`, `Ward()` |
+| `ja_JP` | `Address().Areas()` | `AreaName()`, `AreaNumber()`, `Area()` |
+| `ja_JP` | `Address().BuildingNames()` | `BuildingName()` |
+| `ja_JP` | `Address().RoomNumbers()` | `RoomNumber()` |
+| `ja_JP` | `Company().Prefixes()` | `CompanyPrefix()` |
+| `en_US` | `Person().Titles()` | `TitleMale()`, `TitleFemale()`, `Title()` |
+| `en_US` | `Person().NameSuffixes()` | `Suffix()` |
+| `en_US` | `Address().CityPrefixes()` | `CityPrefix()` |
+| `en_US` | `Address().StreetSuffixes()` | `StreetSuffix()` |
+| `en_US` | `Company().EINs()` | `EINPrefix()`, `EIN()` |
+
+ロケールを固定する場合は、専用 Faker から直接呼び出せます。
+
+```go
+jp := faker.CreateJapanese()
+fmt.Println(jp.Person().KanaName(), jp.Address().Prefecture())
+
+us := faker.CreateUS()
+fmt.Println(us.Company().EIN())
+```
+
+設定などで実行時にプロバイダーを選ぶ場合は、共通 Faker の取得 API を使います。必要なデータがそろわない場合、取得結果は `(nil, false)` です。
+
+```go
+locale := ja_JP.New()
+f := faker.CreateWithLocale(locale)
+if kana, ok := f.Person().Kana(); ok {
+	fmt.Println(kana.KanaName())
+}
+```
+
+`EIN()` は米国の雇用者識別番号の書式で合成値を返します。
+
 ### Address
 
 ```go
 f.Address().CitySuffix() // example: "land"
 // example ja_JP: "村"
 
-f.Address().CityPrefix() // example: "Port"
-
 f.Address().CityName() // example: "Crona"
 // example ja_JP: "日高"
 
 f.Address().City() // example: "Fayside"
 // example ja_JP: "天童市"
-
-f.Address().StreetSuffix() // example: "Parkways"
 
 f.Address().StreetName() // example: "Mraz"
 
@@ -465,24 +540,6 @@ f.Address().Address() // example:
 f.Address().Country() // example: "United States Minor Outlying Islands"
 // example ja_JP: "サウジアラビア"
 
-f.Address().Prefecture() // example: "佐賀県"
-
-f.Address().WardSuffix() // example: "区"
-
-f.Address().WardName() // example: "東"
-
-f.Address().Ward() // example: "北区"
-
-f.Address().AreaName() // example: "北小路"
-
-f.Address().AreaNumber() // example: "2-8-04"
-
-f.Address().Area() // example: "谷口町7丁目1番地610"
-
-f.Address().BuildingName() // example: "笹田"
-
-f.Address().RoomNumber() // example: "804"
-
 f.Address().Latitude() // example: 54.617171
 
 f.Address().Longitude() // example: 74.851822
@@ -493,13 +550,9 @@ f.Address().LocalCoordinates() // example: 82.130718, -121.140770
 
 ### Company
 
-`EIN()` は米国の雇用者識別番号の書式で合成値を返します。EIN の接頭辞データがないロケールでは空文字を返します。
-
 ```go
 f.Company().CompanyName() // example: "Reichel"
 // example ja_JP: "山口"
-f.Company().CompanyPrefix() // example: ""
-// example ja_JP: "株式会社"
 
 f.Company().CompanySuffix() // example: "Group"
 // example ja_JP: "有限会社"
@@ -509,10 +562,6 @@ f.Company().Name() // example: "Osinski-Schinner"
 f.Company().JobTitleName() // example: "Telecommunications Equipment Installer"
 
 f.Company().JobTitle() // example: "Airframe Mechanic"
-
-f.Company().EINPrefix() // example: "54"
-
-f.Company().EIN() // example: "52-9635645"
 
 ```
 
@@ -532,14 +581,6 @@ f.Person().FirstName() // example: "Ernesto"
 f.Person().LastName() // example: "Hauck"
 // example ja_JP: "桐山"
 
-f.Person().TitleMale() // example: "Prof."
-
-f.Person().TitleFemale() // example: "Miss"
-
-f.Person().Title() // example: "Dr."
-
-f.Person().Suffix() // example: "Jr."
-
 f.Person().MaleName() // example: "Charles Flatley"
 // example ja_JP: "山口 康弘"
 
@@ -550,27 +591,6 @@ f.Person().Name() // example: "Gregory Braun III"
 // example ja_JP: "佐藤 智也"
 
 f.Person().SSN() // example: "733-20-4400"
-
-f.Person().FirstKanaNameMale() // example: ""
-// example ja_JP: "タクマ"
-
-f.Person().FirstKanaNameFemale() // example: ""
-// example ja_JP: "ミキ"
-
-f.Person().FirstKanaName() // example: ""
-// example ja_JP: "ツバサ"
-
-f.Person().LastKanaName() // example: ""
-// example ja_JP: "スギヤマ"
-
-f.Person().MaleKanaName() // example: ""
-// example ja_JP: "コンドウ ケンイチ"
-
-f.Person().FemaleKanaName() // example: ""
-// example ja_JP: "サトウ ミキ"
-
-f.Person().KanaName() // example: ""
-// example ja_JP: "イダカ サトミ"
 
 ```
 

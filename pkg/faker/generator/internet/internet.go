@@ -211,6 +211,7 @@ func (i *Internet) IPv6() string {
 
 // LocalIPv4 returns a random local/private IPv4 address.
 // Both endpoints of a configured ascending range are included.
+// A range with equal or reversed IPv4 endpoints logs a warning and returns 0.0.0.0.
 //
 // ランダムなローカル/プライベートIPv4アドレスを返す。
 func (i *Internet) LocalIPv4() net.IP {

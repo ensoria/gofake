@@ -7,13 +7,16 @@ import (
 
 	"github.com/ensoria/gofake/pkg/faker"
 	fakerlog "github.com/ensoria/gofake/pkg/faker/common/log"
+	"github.com/ensoria/gofake/pkg/faker/provider/locale/ja_JP"
 )
 
 func main() {
+	// Set the default logger before creating the Faker instances.
 	fakerlog.SetLogger(log.New(os.Stderr, "[faker] ", log.LstdFlags))
 
 	f := faker.Create()
 	jf := faker.CreateJapanese()
+	// Override the default logger for this instance.
 	us := faker.CreateUS(faker.WithLogger(log.New(os.Stderr, "[us faker] ", log.LstdFlags)))
 
 	// bool
@@ -182,7 +185,7 @@ func main() {
 	f.Address().BuildingNumber()
 	f.Address().SecondaryAddress()
 	f.Address().StreetAddress()
-	jf.Address().Postcode()
+	f.Address().Postcode()
 	f.Address().StateAbbr()
 	f.Address().State()
 	f.Address().Address()
@@ -238,8 +241,10 @@ func main() {
 	us.Person().Title()
 	us.Person().Suffix()
 
-	// Feature discovery when working with a common Faker.
-	if kana, ok := jf.Faker.Person().Kana(); ok {
+	// Check for kana support when using a provider chosen at runtime.
+	locale := ja_JP.New()
+	localized := faker.CreateWithLocale(locale)
+	if kana, ok := localized.Person().Kana(); ok {
 		kana.KanaName()
 	}
 }

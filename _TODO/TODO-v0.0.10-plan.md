@@ -193,26 +193,32 @@ func RunAll(f faker.Faker, renderError func() error) ([]SeedResult, error)
 
 ### 実装と検証
 
-- [ ] `seeder_test.go` に、成功、`Seed` の返却エラー、既定 Faker の通知、両方が発生するケースを追加する。失敗する Seeder を成功した Seeder と後続の Seeder の間に置き、返却結果が `nil`、後続が未実行、エラーがモジュール名・テーブル名と元の各原因を含むことを確認する。失敗時に Seeder 自身が返したレコードも破棄する。
-- [ ] `generator_test.go` で空入力と明示した `en_US` はロケールパッケージの import が 0 件、他の 6 コードは選んだプロバイダーだけを import することを確認する。全ケースで `createFaker` が Faker のコンストラクタに `WithRenderErrorHandler` を渡すことと、生成された `main` が `RunAll` の返却エラーを判定してから DB ワーカーを起動することを確認する。encli で `go test ./pkg/seeder ./internal/seed/generator` を実行して変更前の失敗を確認する。
-- [ ] `Seeder`、`typedSeeder`、`RunAll` と公開サンプルを更新し、生成ランナーに新しいエラー経路を接続する。テンプレートの `user`、`post`、`tea`、`OrderSeeder`、`OrderDetailSeeder` の署名を更新し、成功時は既存のレコードと `nil` を返す。変更後に encli の対象テストを再実行する。
-- [ ] 一時ディレクトリで `go work init <gofake> <encli> <ensoria-template>` を実行する。パスは絶対パスで指定し、`GOWORK` を実行コマンドと子プロセスに引き継ぐ。encli で `go test -count=1 ./...`、テンプレートで `go test ./internal/plamo/apidoc ./internal/module/...` を実行する。
-- [ ] 固有のモジュールパスを持つ一時利用プロジェクトに、`internal/module/localecheck/db/seeder` と SQLite 用の `internal/config/local.yml` を用意する。`var_locations: [dotenv]` とし、同階層の `.env` に `DB_DRIVER=sqlite`、`DB_HOST=<一時 DB の絶対パス>` と必須設定のテスト値を入れる。1 つの Seeder で既定 Faker の氏名・完全住所・郵便番号と、追加の `ja_JP` Faker の氏名・郵便番号を同じレコードに入れる。追加 Faker のレンダー失敗はハンドラーで収集して `Seed` のエラーとして返す。作業用の `go.work` には実物のテンプレートに代えて一時利用プロジェクトを含める。
-- [ ] encli の候補を dev タグを付けずに `go build -o <一時バイナリ>` でビルドする。一時利用プロジェクトのルートから同じ `GOWORK` で `seed --env local --module localecheck` を実行する。ロケール省略、`--locale ja_JP`、`--locale de_DE` の各実行後に 1 行であることを確認する。既定 Faker の完全住所・郵便番号は選択ロケールの形式、追加 Faker の郵便番号は `ja_JP` の形式と照合する。両方の氏名が空でないことを確認する。
-- [ ] 失敗ケースでは、一時利用プロジェクトの Seeder パッケージの `init` で、テスト用環境変数を指定したときだけ `ja_JP.MaleNameFormats` と `ja_JP.FemaleNameFormats` を `[]string{"{{"}` に差し替える。住所だけを使う成功 Seeder を氏名を生成する Seeder より先に登録し、両テーブルに検証用の既存行を入れる。既定側の検証は `--locale ja_JP` と追加の `en_US` Faker を使い、既定 Faker の通知だけで中止することを確認する。追加側の検証は `--locale de_DE` と追加の `ja_JP` Faker を使い、追加 Faker の失敗を `Seed` が返して中止することを確認する。各ケースで標準エラーのパース失敗、非ゼロ終了、両テーブルの行数と全列の一致を確認する。成功・失敗とも利用プロジェクトに `.encli-seed-*` が残らないことを確認し、一時リソースを片付ける。
+- [x] `seeder_test.go` に、成功、`Seed` の返却エラー、既定 Faker の通知、両方が発生するケースを追加する。失敗する Seeder を成功した Seeder と後続の Seeder の間に置き、返却結果が `nil`、後続が未実行、エラーがモジュール名・テーブル名と元の各原因を含むことを確認する。失敗時に Seeder 自身が返したレコードも破棄する。
+- [x] `generator_test.go` で空入力と明示した `en_US` はロケールパッケージの import が 0 件、他の 6 コードは選んだプロバイダーだけを import することを確認する。全ケースで `createFaker` が Faker のコンストラクタに `WithRenderErrorHandler` を渡すことと、生成された `main` が `RunAll` の返却エラーを判定してから DB ワーカーを起動することを確認する。encli で `go test ./pkg/seeder ./internal/seed/generator` を実行して変更前の失敗を確認する。
+- [x] `Seeder`、`typedSeeder`、`RunAll` と公開サンプルを更新し、生成ランナーに新しいエラー経路を接続する。テンプレートの `user`、`post`、`tea`、`OrderSeeder`、`OrderDetailSeeder` の署名を更新し、成功時は既存のレコードと `nil` を返す。変更後に encli の対象テストを再実行する。
+- [x] 一時ディレクトリで `go work init <gofake> <encli> <ensoria-template>` を実行する。パスは絶対パスで指定し、`GOWORK` を実行コマンドと子プロセスに引き継ぐ。encli で `go test -count=1 ./...`、テンプレートで `go test ./internal/plamo/apidoc ./internal/module/...` を実行する。
+- [x] 固有のモジュールパスを持つ一時利用プロジェクトに、`internal/module/localecheck/db/seeder` と SQLite 用の `internal/config/local.yml` を用意する。`var_locations: [dotenv]` とし、同階層の `.env` に `DB_DRIVER=sqlite`、`DB_HOST=<一時 DB の絶対パス>` と必須設定のテスト値を入れる。1 つの Seeder で既定 Faker の氏名・完全住所・郵便番号と、追加の `ja_JP` Faker の氏名・郵便番号を同じレコードに入れる。追加 Faker のレンダー失敗はハンドラーで収集して `Seed` のエラーとして返す。作業用の `go.work` には実物のテンプレートに代えて一時利用プロジェクトを含める。一時ディレクトリがシンボリックリンク配下にある場合は、ワークスペースに実パスを登録する。
+- [x] encli の候補を dev タグを付けずに `go build -o <一時バイナリ>` でビルドする。一時利用プロジェクトのルートから同じ `GOWORK` で `seed --env local --module localecheck` を実行する。ロケール省略、`--locale ja_JP`、`--locale de_DE` の各実行後に 1 行であることを確認する。既定 Faker の完全住所・郵便番号は選択ロケールの形式、追加 Faker の郵便番号は `ja_JP` の形式と照合する。両方の氏名が空でないことを確認する。
+- [x] 失敗ケースでは、一時利用プロジェクトの Seeder パッケージの `init` で、テスト用環境変数を指定したときだけ、男女の氏名フォーマットに使われる `ja_JP.NameFormats` を `[]string{"{{"}` に差し替える。住所だけを使う成功 Seeder を氏名を生成する Seeder より先に登録し、両テーブルに検証用の既存行を入れる。既定側の検証は `--locale ja_JP` と追加の `en_US` Faker を使い、既定 Faker の通知だけで中止することを確認する。追加側の検証は `--locale de_DE` と追加の `ja_JP` Faker を使い、追加 Faker の失敗を `Seed` が返して中止することを確認する。各ケースで標準エラーのパース失敗、非ゼロ終了、両テーブルの行数と全列の一致を確認する。成功・失敗とも利用プロジェクトに `.encli-seed-*` が残らないことを確認し、一時リソースを片付ける。
+
+encli の全テストとテンプレートの対象テストが通過した。テンプレートの WebSocket テストはサンドボックス内でループバックへの bind が拒否されたため、該当パッケージをサンドボックス外で再実行して通過を確認した。SQLite では成功 3 ケースと生成失敗 2 ケースを確認した。
 
 ## 4. examples と公開文書
 
-- [ ] `gofake/examples/main.go` では、第 2 節の表の 25 メソッドすべてに 1 つずつ実行できる呼び出し例を用意する。既存の呼び出し例を `ja_JP` の `CreateJapanese()` と `en_US` の `CreateUS()` を使う新 API に移し、ロケール別にまとめる。実行時に `Kana()` の `bool` を確認する例と `WithLogger` の例も示す。`go run ./examples` で動作を確認する。
-- [ ] `gofake/README.md` と `README.ja.md` の `Locale` 配下に、それぞれ `Locale-specific methods` と `ロケール固有メソッド` の節を追加する。第 2 節の表の 25 メソッドを、組み込みの `ja_JP` または `en_US` のどちらで使えるか分かる一覧にし、対応する取得 API も示す。ロケールを固定して `CreateJapanese()` または `CreateUS()` を使う Go コード例と、実行時に取得 API の `bool` を確認する Go コード例を載せる。組み込みロケールでの対応範囲を示し、必要なデータを持つカスタムプロバイダーでも取得できることを説明する。
-- [ ] `gofake/README.md` と `README.ja.md` のロケール、ロギング、該当生成器の記述を更新する。既定と個別のロガーの優先順位、テンプレート失敗時の空文字と通知の契約を記載する。`README.md` の追加・改訂文は英語で書き、作業前からある README の差分を保ちながら該当箇所を更新する。
-- [ ] `gofake/docs/migration/v0.0.9-to-v0.0.10.md` と `v0.0.9-to-v0.0.10.ja.md` を作る。表の旧メソッドを専用型・取得 API に対応付ける。部分的なカナ氏名や住所データで必要になる追加項目、コールバックを具体型からインターフェースへ移す例、`SetLogger` の適用時点、シードランナーの扱いを含める。コンストラクタを旧シグネチャの関数値として代入している場合は、クロージャで呼び出す例を示す。
-- [ ] `gofake/CHANGELOG.md` に v0.0.10 を追加し、移動したメソッドを破壊的変更として記載する。ロガーとレンダーエラー通知の追加、および `LocalIPv4` のカスタム範囲を含む第 1a〜1f 節の境界値修正を記録し、日英の移行ガイドにリンクする。該当する Go API コメントと日英の README で、範囲の端点、生成サイズの制約、負の画像寸法や不正な IBAN 定義を渡したときの結果を説明する。
-- [ ] `encli/README.md` の seed 節に、CLI バイナリと利用プロジェクトの encli・gofake 依存の更新手順を英語で記載する。利用プロジェクトは新しい Seeder 契約を含む encli と gofake v0.0.10 を使い、既存の `Seed` を `([]T, error)` の戻り値に移行することを示す。
-- [ ] `ensoria-template/README.md` に、`--locale` が `Seed` に渡す既定の Faker `f` のロケールを選ぶことを英語で記載する。複数のロケールを併用する場合や、Seeder 内の途中から別のロケールが必要になった場合は、`f` を既定の Faker として維持し、`faker.CreateWithLocale` で目的のロケールの Faker を追加する。短い例で既定の `f` と追加の Faker を併用し、追加の Faker に `WithRenderErrorHandler` を設定して、受け取った失敗を `Seed` の `error` として返す手順を示す。
-- [ ] 3 モジュールのソース・コメント・公開文書を検索し、共通型を通した旧呼び出しと開発用計画書への参照が残っていないこと、日英の移行ガイドへのリンクが解決することを確認する。専用型の現行コード、移行ガイドの移行前コード、過去の変更履歴にあるメソッド名は有効な記載として扱う。
+- [x] `gofake/examples/main.go` では、第 2 節の表の 25 メソッドすべてに 1 つずつ実行できる呼び出し例を用意する。既存の呼び出し例を `ja_JP` の `CreateJapanese()` と `en_US` の `CreateUS()` を使う新 API に移し、ロケール別にまとめる。実行時に `Kana()` の `bool` を確認する例と `WithLogger` の例も示す。`go run ./examples` で動作を確認する。
+- [x] `gofake/README.md` と `README.ja.md` の `Locale` 配下に、それぞれ `Locale-specific methods` と `ロケール固有メソッド` の節を追加する。第 2 節の表の 25 メソッドを、組み込みの `ja_JP` または `en_US` のどちらで使えるか分かる一覧にし、対応する取得 API も示す。ロケールを固定して `CreateJapanese()` または `CreateUS()` を使う Go コード例と、実行時に取得 API の `bool` を確認する Go コード例を載せる。組み込みロケールでの対応範囲を示し、必要なデータを持つカスタムプロバイダーでも取得できることを説明する。
+- [x] `gofake/README.md` と `README.ja.md` のロケール、ロギング、該当生成器の記述を更新する。既定と個別のロガーの優先順位、テンプレート失敗時の空文字と通知の契約を記載する。`README.md` の追加・改訂文は英語で書き、作業前からある README の差分を保ちながら該当箇所を更新する。
+- [x] `gofake/docs/migration/v0.0.9-to-v0.0.10.md` と `v0.0.9-to-v0.0.10.ja.md` を作る。表の旧メソッドを専用型・取得 API に対応付ける。部分的なカナ氏名や住所データで必要になる追加項目、コールバックを具体型からインターフェースへ移す例、`SetLogger` の適用時点、シードランナーの扱いを含める。コンストラクタを旧シグネチャの関数値として代入している場合は、クロージャで呼び出す例を示す。
+- [x] `gofake/CHANGELOG.md` に v0.0.10 を追加し、移動したメソッドを破壊的変更として記載する。ロガーとレンダーエラー通知の追加、および `LocalIPv4` のカスタム範囲を含む第 1a〜1f 節の境界値修正を記録し、日英の移行ガイドにリンクする。該当する Go API コメントと日英の README で、範囲の端点、生成サイズの制約、負の画像寸法や不正な IBAN 定義を渡したときの結果を説明する。
+- [x] `encli/README.md` の seed 節に、CLI バイナリと利用プロジェクトの encli・gofake 依存の更新手順を英語で記載する。利用プロジェクトは新しい Seeder 契約を含む encli と gofake v0.0.10 を使い、既存の `Seed` を `([]T, error)` の戻り値に移行することを示す。
+- [x] `ensoria-template/README.md` に、`--locale` が `Seed` に渡す既定の Faker `f` のロケールを選ぶことを英語で記載する。複数のロケールを併用する場合や、Seeder 内の途中から別のロケールが必要になった場合は、`f` を既定の Faker として維持し、`faker.CreateWithLocale` で目的のロケールの Faker を追加する。短い例で既定の `f` と追加の Faker を併用し、追加の Faker に `WithRenderErrorHandler` を設定して、受け取った失敗を `Seed` の `error` として返す手順を示す。
+- [x] 3 モジュールのソース・コメント・公開文書を検索し、共通型を通した旧呼び出しと開発用計画書への参照が残っていないこと、日英の移行ガイドへのリンクが解決することを確認する。専用型の現行コード、移行ガイドの移行前コード、過去の変更履歴にあるメソッド名は有効な記載として扱う。
+
+gofake の全テストと examples の実行が通過した。25 メソッドの一覧と呼び出し例を突き合わせ、新しい日英のコード例と移行ガイドへのリンクを確認した。ensoria-template の Seeder は公開 encli v0.0.13 でコンパイルした。README の複数ロケールの Seeder 例も、同版の encli とローカルの gofake 候補を使って SQLite に投入できた。
 
 ## 5. 完了条件と公開順序
+
+encli v0.0.13 に新しい Seeder 契約が含まれ、ensoria-template は同版へ更新済み。両モジュールの gofake 依存は v0.0.9 のため、生成ランナーは `WithRenderErrorHandler` が未定義でコンパイルに失敗する。gofake v0.0.10 の公開後に下記の手順で依存を更新し、encli が必要な gofake バージョンを宣言した状態で公開依存の動作を確認する。
 
 ### 公開前
 
@@ -221,8 +227,8 @@ func RunAll(f faker.Faker, renderError func() error) ([]SeedResult, error)
 
 ### 公開依存での最終確認
 
-1. 利用可能になった公開 gofake `v0.0.10` を一時モジュールから `GOWORK=off go mod download -json github.com/ensoria/gofake@v0.0.10` で取得する。
-2. encli の `go.mod` と `go.sum` を公開 gofake `v0.0.10` に更新し、`GOWORK=off go list -m github.com/ensoria/gofake` と `GOWORK=off go test -count=1 ./...` で確認する。
-3. 新ランナーを含む encli の公開版が利用可能になったら、ensoria-template の `go.mod` と `go.sum` をその encli と gofake `v0.0.10` に更新する。テンプレートのルートで `GOWORK=off go list -m github.com/ensoria/gofake github.com/ensoria/encli` と第 3 節の対象テストを実行する。一時利用プロジェクトから、公開版の encli と依存を使って SQLite の成功・失敗ケースを再実行する。
+1. 公開前の確認が済んだら、ユーザーに gofake `v0.0.10` の公開を依頼する。利用可能になった公開版を一時モジュールから `GOWORK=off go mod download -json github.com/ensoria/gofake@v0.0.10` で取得する。
+2. encli の `go.mod` と `go.sum` を公開 gofake `v0.0.10` に更新し、`GOWORK=off go list -m github.com/ensoria/gofake` と `GOWORK=off go test -count=1 ./...` で確認する。確認後、ユーザーにこの依存更新を含む encli の公開を依頼する。
+3. gofake 依存を更新した encli の公開版が利用可能になったら、ensoria-template の `go.mod` と `go.sum` をその encli と gofake `v0.0.10` に更新する。テンプレートのルートで `GOWORK=off go list -m github.com/ensoria/gofake github.com/ensoria/encli` と第 3 節の対象テストを実行する。一時利用プロジェクトから、公開版の encli と依存を使って SQLite の成功・失敗ケースを再実行する。
 
 公開版の番号は各リポジトリの公開状況に従う。タグ公開はユーザー側で行い、公開待ちの項目はローカルで確認済みの項目と区別して記録する。

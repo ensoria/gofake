@@ -155,7 +155,10 @@ func (p *Payment) CreditCardDetailsResult(valid bool, holderName string) *Credit
 // IBAN generates an International Bank Account Number (IBAN).
 // countryCode is an ISO 3166-1 alpha-2 country code. If empty, a random country is selected.
 // prefix is an optional prefix for the bank account number portion.
-// It returns an empty string if the selected format is invalid.
+// Its length must fit within the selected format.
+// Each format part must use "a", "n", or "c" with a positive repeat count.
+// An invalid format, including an empty format or one whose parts exceed 30
+// characters in total, emits a warning and returns an empty string.
 // See: http://en.wikipedia.org/wiki/International_Bank_Account_Number
 //
 // 国際銀行口座番号（IBAN）を生成する。
