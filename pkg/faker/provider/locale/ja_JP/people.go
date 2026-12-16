@@ -79,6 +79,9 @@ type NameGenerator interface {
 	FirstNameMale() string
 	FirstNameFemale() string
 	LastName() string
+}
+
+type kanaNameGenerator interface {
 	FirstKanaNameMale() string
 	FirstKanaNameFemale() string
 	LastKanaName() string
@@ -101,7 +104,7 @@ func createJaJPNameFemale(p any) any {
 }
 
 func createKanaNameMale(p any) any {
-	a := p.(NameGenerator)
+	a := p.(kanaNameGenerator)
 	return &JaJPPersonName{
 		FirstName: a.FirstKanaNameMale(),
 		LastName:  a.LastKanaName(),
@@ -109,7 +112,7 @@ func createKanaNameMale(p any) any {
 }
 
 func createKanaNameFemale(p any) any {
-	a := p.(NameGenerator)
+	a := p.(kanaNameGenerator)
 	return &JaJPPersonName{
 		FirstName: a.FirstKanaNameFemale(),
 		LastName:  a.LastKanaName(),

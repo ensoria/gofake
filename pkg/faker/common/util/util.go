@@ -8,16 +8,23 @@ import (
 	"strings"
 	"text/template"
 	"time"
+	"unsafe"
 
 	"github.com/ensoria/gofake/pkg/faker/common/log"
 )
 
 // ConvertToAnySlice converts a typed slice (e.g. []string, []int) to []any.
+// It returns nil if the converted slice's size in bytes cannot fit in an int.
 // Note: This is convenient but has a performance cost, so use it judiciously.
 //
 // 型付きスライス（例: []string, []int）を[]anyに変換する。
 // 注: 便利だが、パフォーマンスコストがかかるので、使いどころに注意。
 func ConvertToAnySlice[S ~[]E, E any](s S) []any {
+	const maxAnySliceLength = math.MaxInt / int(unsafe.Sizeof(any(nil)))
+	if len(s) > maxAnySliceLength {
+		return nil
+	}
+
 	r := make([]any, len(s))
 	for i, e := range s {
 		r[i] = e
@@ -25,22 +32,29 @@ func ConvertToAnySlice[S ~[]E, E any](s S) []any {
 	return r
 }
 
-// RenderTemplate treats the format string as a Go template, embeds the data, and returns the result.
-//
-// フォーマット文字列をGoテンプレートとして扱い、データを埋め込み、結果の文字列を返す。
-func RenderTemplate(format string, data interface{}) string {
-	errMsgTmpl := "Failed to render locale template: %v"
+// RenderTemplate renders a Go template and reports failures to the current default logger.
+func RenderTemplate(format string, data any) string {
+	return renderTemplate(format, data, log.NewReporter(log.DefaultLogger(), nil))
+}
+
+// RenderTemplateWithReporter renders a Go template. On failure it reports the
+// cause through reporter and returns an empty string.
+func RenderTemplateWithReporter(format string, data any, reporter *log.Reporter) string {
+	return renderTemplate(format, data, reporter)
+}
+
+func renderTemplate(format string, data any, reporter *log.Reporter) string {
+	// Attribute errors to the caller of the public rendering function.
+	const callerSkip = 3
 	tmpl, err := template.New(format).Parse(format)
 	if err != nil {
-		errMsg := fmt.Sprintf(errMsgTmpl, err)
-		log.GeneralError(errMsg, 2)
+		reporter.RenderError(fmt.Errorf("failed to parse template: %w", err), callerSkip)
 		return ""
 	}
 
 	var buf bytes.Buffer
 	if err := tmpl.Execute(&buf, data); err != nil {
-		errMsg := fmt.Sprintf(errMsgTmpl, err)
-		log.GeneralError(errMsg, 2)
+		reporter.RenderError(fmt.Errorf("failed to execute template: %w", err), callerSkip)
 		return ""
 	}
 

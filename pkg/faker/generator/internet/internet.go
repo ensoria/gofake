@@ -3,8 +3,10 @@ package internet
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 	"net"
 	"strings"
+	"unsafe"
 
 	"github.com/ensoria/gofake/pkg/faker/common/util"
 	"github.com/ensoria/gofake/pkg/faker/core"
@@ -67,7 +69,7 @@ func (i *Internet) UserName() string {
 	baseFormat := i.rand.Slice.StrElem(i.data.UserNameFormats)
 	format := i.rand.Str.AlphaDigitsLike(baseFormat)
 	userName := i.data.CreateUserName(i)
-	return util.RenderTemplate(format, userName)
+	return util.RenderTemplateWithReporter(format, userName, i.rand.Reporter())
 }
 
 // DomainWord returns a random lowercase last name with straight and curly
@@ -98,7 +100,7 @@ func (i *Internet) DomainName() string {
 func (i *Internet) Email() string {
 	format := i.rand.Slice.StrElem(i.data.EmailFormats)
 	data := i.data.CreateEmail(i)
-	return util.RenderTemplate(format, data)
+	return util.RenderTemplateWithReporter(format, data, i.rand.Reporter())
 }
 
 // Password generates a random password string.
@@ -123,17 +125,32 @@ func (i *Internet) Password(includeSpecial bool) string {
 
 // Slug generates a URL slug from random lorem words joined by hyphens.
 // If variableWordCount is true, the actual word count varies around nbWords.
+// It returns an empty string if the word count or slice size calculation would overflow.
 // Example: "aut-repellat-commodi-vel-itaque-nihil"
 //
 // ランダムなLoremの単語をハイフンで結合してURLスラッグを生成する。
 // variableWordCountがtrueの場合、実際の単語数はnbWords前後で変動する。
 func (i *Internet) Slug(nbWords int, variableWordCount bool) string {
+	const (
+		maxSlugSliceLength = math.MaxInt / int(unsafe.Sizeof(""))
+		wordCountError     = "Slug word count is too large: %d"
+	)
 	if nbWords <= 0 {
 		nbWords = defaultSlugWordCount
 	}
 
 	if variableWordCount {
-		nbWords = nbWords*i.rand.Num.IntBt(slugVarianceMin, slugVarianceMax)/slugVarianceDivisor + 1
+		variance := i.rand.Num.IntBt(slugVarianceMin, slugVarianceMax)
+		if nbWords > math.MaxInt/variance {
+			i.rand.Reporter().WrongUsage(fmt.Sprintf(wordCountError, nbWords), 1)
+			return ""
+		}
+		nbWords = nbWords*variance/slugVarianceDivisor + 1
+	}
+
+	if nbWords > maxSlugSliceLength {
+		i.rand.Reporter().WrongUsage(fmt.Sprintf(wordCountError, nbWords), 1)
+		return ""
 	}
 
 	words := make([]string, nbWords)
@@ -156,7 +173,7 @@ func (i *Internet) URL() string {
 		Slug:       i.Slug(defaultSlugWordCount, true),
 	}
 
-	return util.RenderTemplate(format, data)
+	return util.RenderTemplateWithReporter(format, data, i.rand.Reporter())
 }
 
 type urlData struct {
@@ -193,15 +210,27 @@ func (i *Internet) IPv6() string {
 }
 
 // LocalIPv4 returns a random local/private IPv4 address.
+// Both endpoints of a configured ascending range are included.
+// A range with equal or reversed IPv4 endpoints logs a warning and returns 0.0.0.0.
 //
 // ランダムなローカル/プライベートIPv4アドレスを返す。
 func (i *Internet) LocalIPv4() net.IP {
 	lenIPBlocks := len(i.data.LocalIPBlocks)
 	ipBlock := i.data.LocalIPBlocks[i.rand.Num.Intn(lenIPBlocks)]
-	ipBlock0, _ := ipToUint32(ipBlock[0])
-	ipBlock1, _ := ipToUint32(ipBlock[1])
-	num := i.rand.Num.Int32Bt(int32(ipBlock0), int32(ipBlock1))
-	return uint32ToIP(uint32(num))
+	from, _ := ipToUint32(ipBlock[0])
+	to, _ := ipToUint32(ipBlock[1])
+	if from >= to {
+		i.rand.Reporter().WrongUsage(fmt.Sprintf("Invalid IPv4 range: from=%s, to=%s", ipBlock[0], ipBlock[1]), 1)
+		return uint32ToIP(0)
+	}
+
+	span := to - from
+	if span <= math.MaxInt32 {
+		offset := i.rand.Num.Int32Bt(0, int32(span))
+		return uint32ToIP(from + uint32(offset))
+	}
+	offset := i.rand.Num.Int64Bt(0, int64(span))
+	return uint32ToIP(from + uint32(offset))
 }
 
 // MACAddress returns a random MAC address string.

@@ -1,6 +1,11 @@
 package core_test
 
 import (
+	"bytes"
+	"log"
+	"math"
+
+	fakerlog "github.com/ensoria/gofake/pkg/faker/common/log"
 	"github.com/ensoria/gofake/pkg/faker/common/util"
 	"github.com/ensoria/gofake/pkg/faker/core"
 	"github.com/ensoria/gofake/pkg/faker/testutil"
@@ -131,6 +136,33 @@ var _ = Describe("Tests for random string functions", func() {
 
 			// check output
 			testutil.Output("RandStr.AlphaRange", r)
+		})
+
+		It("warns and returns an empty string when the inclusive range size overflows", func() {
+			const seed = 42
+			var output bytes.Buffer
+			reporter := fakerlog.NewReporter(log.New(&output, "", 0), nil)
+			source := util.SeededRand(seed)
+			generator := core.NewRandWithReporter(source, reporter).Str
+
+			Expect(generator.AlphaRange(0, math.MaxInt)).To(BeEmpty())
+			Expect(output.String()).To(ContainSubstring("Invalid range"))
+			Expect(source.Int63()).To(Equal(util.SeededRand(seed).Int63()))
+		})
+
+		It("preserves the draw sequence for an ordinary range", func() {
+			const (
+				seed = 42
+				min  = 2
+				max  = 10
+			)
+			source := util.SeededRand(seed)
+			control := util.SeededRand(seed)
+			generator := core.NewRandStr(source)
+			length := min + control.Intn(max-min+1)
+
+			Expect(generator.AlphaRange(min, max)).To(Equal(core.NewRandStr(control).AlphaFixedLength(length)))
+			Expect(source.Int63()).To(Equal(control.Int63()))
 		})
 	})
 

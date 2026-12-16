@@ -7,6 +7,7 @@ import (
 	"github.com/ensoria/gofake/pkg/faker/common/util"
 	"github.com/ensoria/gofake/pkg/faker/core"
 	"github.com/ensoria/gofake/pkg/faker/generator/address"
+	"github.com/ensoria/gofake/pkg/faker/provider"
 	"github.com/ensoria/gofake/pkg/faker/provider/locale/en_US"
 	"github.com/ensoria/gofake/pkg/faker/provider/locale/ja_JP"
 	"github.com/ensoria/gofake/pkg/faker/testutil"
@@ -15,7 +16,7 @@ import (
 var _ = Describe("Address", func() {
 	localized := en_US.New()
 	coreRand := core.NewRand(util.RandSeed())
-	addressUs := address.New(coreRand, localized)
+	addressUs := address.NewUS(address.New(coreRand, localized))
 
 	Describe("Country", func() {
 		It("should return a country", func() {
@@ -63,7 +64,7 @@ var _ = Describe("Address", func() {
 
 		It("City should return a city", func() {
 			r := addressUs.City()
-			testutil.Output("Address.City", r)
+			Expect(r).NotTo(BeEmpty())
 		})
 	})
 
@@ -80,7 +81,7 @@ var _ = Describe("Address", func() {
 
 		It("Street should return a street name", func() {
 			r := addressUs.Street()
-			testutil.Output("Address.Street", r)
+			Expect(r).NotTo(BeEmpty())
 		})
 	})
 
@@ -92,7 +93,7 @@ var _ = Describe("Address", func() {
 
 		It("SecondaryAddress should return a secondary address", func() {
 			r := addressUs.SecondaryAddress()
-			testutil.Output("Address.SecondaryAddress", r)
+			Expect(r).NotTo(BeEmpty())
 		})
 	})
 
@@ -106,7 +107,7 @@ var _ = Describe("Address", func() {
 	Describe("Address", func() {
 		It("should return an address", func() {
 			r := addressUs.Address()
-			testutil.Output("Address.Address", r)
+			Expect(r).NotTo(BeEmpty())
 		})
 	})
 
@@ -152,7 +153,7 @@ var _ = Describe("Address", func() {
 	})
 
 	localizedJaJP := ja_JP.New()
-	addressJaJP := address.New(coreRand, localizedJaJP)
+	addressJaJP := address.NewJapanese(address.New(coreRand, localizedJaJP))
 
 	Describe("Prefecture", func() {
 		It("should return a prefecture", func() {
@@ -174,14 +175,31 @@ var _ = Describe("Address", func() {
 
 		It("Ward should return a ward", func() {
 			r := addressJaJP.Ward()
-			testutil.Output("Address.Ward", r)
+			Expect(r).To(HaveSuffix("区"))
+		})
+
+		It("lets custom ward callbacks use both common and locale-specific methods", func() {
+			locale := &provider.Localized{Addresses: &provider.Addresses{
+				CityNames: []string{"札幌"}, WardNames: []string{"中央"}, WardSuffixes: []string{"区"},
+				WardFormats: []string{"{{.City}}{{.Ward}}"},
+				CreateWard: func(generator any) any {
+					names := generator.(interface {
+						CityName() string
+						WardName() string
+					})
+					return &struct{ City, Ward string }{names.CityName(), names.WardName()}
+				},
+			}}
+			wards, available := address.New(coreRand, locale).Wards()
+			Expect(available).To(BeTrue())
+			Expect(wards.Ward()).To(Equal("札幌中央"))
 		})
 	})
 
 	Describe("Area", func() {
 		It("AreaNumber should return an area number", func() {
 			r := addressJaJP.AreaNumber()
-			testutil.Output("Address.AreaNumber", r)
+			Expect(r).To(MatchRegexp(`^[1-9][0-9]*(丁目[1-9][0-9]*番地[1-9][0-9]*|-[1-9][0-9]*-[0-9]+)$`))
 		})
 
 		It("AreaNumber should not start with 0 in any numeric segment", func() {
@@ -202,7 +220,7 @@ var _ = Describe("Address", func() {
 
 		It("Area should return an area", func() {
 			r := addressJaJP.Area()
-			testutil.Output("Address.Area", r)
+			Expect(r).To(MatchRegexp(`^\D+[1-9][0-9]*(丁目[1-9][0-9]*番地[1-9][0-9]*|-[1-9][0-9]*-[0-9]+)$`))
 		})
 	})
 
@@ -214,19 +232,19 @@ var _ = Describe("Address", func() {
 
 		It("RoomNumber should return a room number", func() {
 			r := addressJaJP.RoomNumber()
-			testutil.Output("Address.RoomNumber", r)
+			Expect(r).To(MatchRegexp(`^([0-9]{3,4}|[0-9]{1,3}[a-zA-Z])$`))
 		})
 
 		It("SecondaryAddress for ja_JP should return a secondary address", func() {
 			r := addressJaJP.SecondaryAddress()
-			testutil.Output("Address.SecondaryAddress", r)
+			Expect(r).NotTo(BeEmpty())
 		})
 	})
 
 	Describe("Address for ja_JP", func() {
 		It("should return an address", func() {
 			r := addressJaJP.Address()
-			testutil.Output("Address.Address", r)
+			Expect(r).NotTo(BeEmpty())
 		})
 	})
 

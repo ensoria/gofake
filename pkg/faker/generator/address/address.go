@@ -1,7 +1,6 @@
 package address
 
 import (
-	"github.com/ensoria/gofake/pkg/faker/common/log"
 	"github.com/ensoria/gofake/pkg/faker/common/util"
 	"github.com/ensoria/gofake/pkg/faker/core"
 	"github.com/ensoria/gofake/pkg/faker/provider"
@@ -11,18 +10,30 @@ import (
 //
 // ランダムな住所データを生成するメソッドを提供する構造体。
 type Address struct {
-	rand *core.Rand
-	data *provider.Addresses
+	rand     *core.Rand
+	data     *provider.Addresses
+	callback *addressCallback
 }
 
 // New creates a new Address instance with the given random source and locale data.
 //
 // 指定されたランダムソースとロケールデータで新しいAddressインスタンスを作成する。
 func New(rand *core.Rand, localized *provider.Localized) *Address {
-	return &Address{
-		rand,
-		localized.Addresses,
+	a := &Address{rand: rand, data: localized.Addresses}
+	if a.data == nil {
+		a.data = &provider.Addresses{}
 	}
+	a.callback = &addressCallback{
+		commonAddress:  a,
+		prefectures:    &Prefectures{address: a},
+		wards:          &Wards{address: a},
+		areas:          &Areas{address: a},
+		buildingNames:  &BuildingNames{address: a},
+		roomNumbers:    &RoomNumbers{address: a},
+		cityPrefixes:   &CityPrefixes{address: a},
+		streetSuffixes: &StreetSuffixes{address: a},
+	}
+	return a
 }
 
 // CitySuffix returns a random city suffix.
@@ -31,21 +42,10 @@ func New(rand *core.Rand, localized *provider.Localized) *Address {
 // ランダムな市区町村の接尾辞を返す。
 func (a *Address) CitySuffix() string {
 	if len(a.data.CitySuffixes) == 0 {
-		log.UnavailableLocale(1)
+		a.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	return a.rand.Slice.StrElem(a.data.CitySuffixes)
-}
-
-// CityPrefix returns a random city prefix.
-//
-// ランダムな市区町村の接頭辞を返す。
-func (a *Address) CityPrefix() string {
-	if len(a.data.CityPrefixes) == 0 {
-		log.UnavailableLocale(1)
-		return ""
-	}
-	return a.rand.Slice.StrElem(a.data.CityPrefixes)
 }
 
 // CityName returns a random city name.
@@ -53,7 +53,7 @@ func (a *Address) CityPrefix() string {
 // ランダムな市区町村名を返す。
 func (a *Address) CityName() string {
 	if len(a.data.CityNames) == 0 {
-		log.UnavailableLocale(1)
+		a.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	return a.rand.Slice.StrElem(a.data.CityNames)
@@ -64,25 +64,13 @@ func (a *Address) CityName() string {
 //
 // ロケール固有のフォーマットを使ってランダムにフォーマットされた市区町村名を返す。
 func (a *Address) City() string {
-	if len(a.data.CityFormats) == 0 {
-		log.UnavailableLocale(1)
+	if len(a.data.CityFormats) == 0 || a.data.CreateCity == nil {
+		a.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	format := a.rand.Slice.StrElem(a.data.CityFormats)
-	cityNameData := a.data.CreateCity(a)
-	return util.RenderTemplate(format, cityNameData)
-}
-
-// StreetSuffix returns a random street suffix.
-// Example: "Avenue"
-//
-// ランダムな通りの接尾辞を返す。
-func (a *Address) StreetSuffix() string {
-	if len(a.data.StreetSuffixes) == 0 {
-		log.UnavailableLocale(1)
-		return ""
-	}
-	return a.rand.Slice.StrElem(a.data.StreetSuffixes)
+	cityNameData := a.data.CreateCity(a.callback)
+	return util.RenderTemplateWithReporter(format, cityNameData, a.rand.Reporter())
 }
 
 // StreetName returns a random street name.
@@ -90,7 +78,7 @@ func (a *Address) StreetSuffix() string {
 // ランダムな通り名を返す。
 func (a *Address) StreetName() string {
 	if len(a.data.StreetNames) == 0 {
-		log.UnavailableLocale(1)
+		a.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	return a.rand.Slice.StrElem(a.data.StreetNames)
@@ -101,13 +89,13 @@ func (a *Address) StreetName() string {
 //
 // ロケール固有のフォーマットを使ってランダムにフォーマットされた通り名を返す。
 func (a *Address) Street() string {
-	if len(a.data.StreetFormats) == 0 {
-		log.UnavailableLocale(1)
+	if len(a.data.StreetFormats) == 0 || a.data.CreateStreet == nil {
+		a.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	format := a.rand.Slice.StrElem(a.data.StreetFormats)
-	streetNameData := a.data.CreateStreet(a)
-	return util.RenderTemplate(format, streetNameData)
+	streetNameData := a.data.CreateStreet(a.callback)
+	return util.RenderTemplateWithReporter(format, streetNameData, a.rand.Reporter())
 }
 
 // BuildingNumber returns a random building number.
@@ -116,7 +104,7 @@ func (a *Address) Street() string {
 // ランダムな建物番号を返す。
 func (a *Address) BuildingNumber() string {
 	if len(a.data.BuildingNumbers) == 0 {
-		log.UnavailableLocale(1)
+		a.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	format := a.rand.Slice.StrElem(a.data.BuildingNumbers)
@@ -128,26 +116,26 @@ func (a *Address) BuildingNumber() string {
 //
 // ランダムな補助住所（例: 部屋番号）を返す。
 func (a *Address) SecondaryAddress() string {
-	if len(a.data.SecondaryAddressFormats) == 0 {
-		log.UnavailableLocale(1)
+	if len(a.data.SecondaryAddressFormats) == 0 || a.data.CreateSecondaryAddress == nil {
+		a.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	format := a.rand.Slice.StrElem(a.data.SecondaryAddressFormats)
-	data := a.data.CreateSecondaryAddress(a)
-	return util.RenderTemplate(format, data)
+	data := a.data.CreateSecondaryAddress(a.callback)
+	return util.RenderTemplateWithReporter(format, data, a.rand.Reporter())
 }
 
 // StreetAddress returns a randomly formatted street address.
 //
 // ランダムにフォーマットされた通り住所を返す。
 func (a *Address) StreetAddress() string {
-	if len(a.data.StreetAddressFormats) == 0 {
-		log.UnavailableLocale(1)
+	if len(a.data.StreetAddressFormats) == 0 || a.data.CreateStreetAddress == nil {
+		a.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	format := a.rand.Slice.StrElem(a.data.StreetAddressFormats)
-	streetAddressData := a.data.CreateStreetAddress(a)
-	return util.RenderTemplate(format, streetAddressData)
+	streetAddressData := a.data.CreateStreetAddress(a.callback)
+	return util.RenderTemplateWithReporter(format, streetAddressData, a.rand.Reporter())
 }
 
 // Postcode returns a random postcode/zip code.
@@ -156,7 +144,7 @@ func (a *Address) StreetAddress() string {
 // ランダムな郵便番号を返す。
 func (a *Address) Postcode() string {
 	if len(a.data.Postcodes) == 0 {
-		log.UnavailableLocale(1)
+		a.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	format := a.rand.Slice.StrElem(a.data.Postcodes)
@@ -169,7 +157,7 @@ func (a *Address) Postcode() string {
 // ランダムな都道府県/州の略称を返す。
 func (a *Address) StateAbbr() string {
 	if len(a.data.StateAbbrs) == 0 {
-		log.UnavailableLocale(1)
+		a.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	return a.rand.Slice.StrElem(a.data.StateAbbrs)
@@ -181,7 +169,7 @@ func (a *Address) StateAbbr() string {
 // ランダムな都道府県/州名を返す。
 func (a *Address) State() string {
 	if len(a.data.States) == 0 {
-		log.UnavailableLocale(1)
+		a.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	return a.rand.Slice.StrElem(a.data.States)
@@ -192,13 +180,13 @@ func (a *Address) State() string {
 //
 // ランダムにフォーマットされた完全な住所を返す。
 func (a *Address) Address() string {
-	if len(a.data.AddressFormats) == 0 {
-		log.UnavailableLocale(1)
+	if len(a.data.AddressFormats) == 0 || a.data.CreateAddress == nil {
+		a.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	format := a.rand.Slice.StrElem(a.data.AddressFormats)
-	addressData := a.data.CreateAddress(a)
-	return util.RenderTemplate(format, addressData)
+	addressData := a.data.CreateAddress(a.callback)
+	return util.RenderTemplateWithReporter(format, addressData, a.rand.Reporter())
 }
 
 // Country returns a random country name.
@@ -207,116 +195,10 @@ func (a *Address) Address() string {
 // ランダムな国名を返す。
 func (a *Address) Country() string {
 	if len(a.data.Countries) == 0 {
-		log.UnavailableLocale(1)
+		a.rand.Reporter().UnavailableLocale(1)
 		return ""
 	}
 	return a.rand.Slice.StrElem(a.data.Countries)
-}
-
-// Prefecture returns a random prefecture name (for locales that have prefectures, e.g. ja_JP).
-//
-// ランダムな都道府県名を返す（日本語ロケールなど、都道府県を持つロケール用）。
-func (a *Address) Prefecture() string {
-	if len(a.data.Prefectures) == 0 {
-		log.UnavailableLocale(1)
-		return ""
-	}
-	return a.rand.Slice.StrElem(a.data.Prefectures)
-}
-
-// WardSuffix returns a random ward suffix (e.g. "区").
-//
-// ランダムな区の接尾辞を返す（例: "区"）。
-func (a *Address) WardSuffix() string {
-	if len(a.data.WardSuffixes) == 0 {
-		log.UnavailableLocale(1)
-		return ""
-	}
-	return a.rand.Slice.StrElem(a.data.WardSuffixes)
-}
-
-// WardName returns a random ward name.
-//
-// ランダムな区名を返す。
-func (a *Address) WardName() string {
-	if len(a.data.WardNames) == 0 {
-		log.UnavailableLocale(1)
-		return ""
-	}
-	return a.rand.Slice.StrElem(a.data.WardNames)
-}
-
-// Ward returns a randomly formatted ward name using locale-specific formats.
-//
-// ロケール固有のフォーマットを使ってランダムにフォーマットされた区名を返す。
-func (a *Address) Ward() string {
-	if len(a.data.WardFormats) == 0 {
-		log.UnavailableLocale(1)
-		return ""
-	}
-	format := a.rand.Slice.StrElem(a.data.WardFormats)
-	wardData := a.data.CreateWard(a)
-	return util.RenderTemplate(format, wardData)
-}
-
-// AreaName returns a random area/town name.
-//
-// ランダムな地域名/町名を返す。
-func (a *Address) AreaName() string {
-	if len(a.data.AreaNames) == 0 {
-		log.UnavailableLocale(1)
-		return ""
-	}
-	return a.rand.Slice.StrElem(a.data.AreaNames)
-}
-
-// AreaNumber returns a random area number (e.g. "3丁目2番地1").
-//
-// ランダムな番地を返す（例: "3丁目2番地1"）。
-func (a *Address) AreaNumber() string {
-	if len(a.data.AreaNumbers) == 0 {
-		log.UnavailableLocale(1)
-		return ""
-	}
-	format := a.rand.Slice.StrElem(a.data.AreaNumbers)
-	return a.rand.Str.AlphaDigitsLike(format)
-}
-
-// Area returns a randomly formatted area name using locale-specific formats.
-//
-// ロケール固有のフォーマットを使ってランダムにフォーマットされた地域名を返す。
-func (a *Address) Area() string {
-	if len(a.data.AreaFormats) == 0 {
-		log.UnavailableLocale(1)
-		return ""
-	}
-	format := a.rand.Slice.StrElem(a.data.AreaFormats)
-	areaData := a.data.CreateArea(a)
-	return util.RenderTemplate(format, areaData)
-
-}
-
-// BuildingName returns a random building name.
-//
-// ランダムな建物名を返す。
-func (a *Address) BuildingName() string {
-	if len(a.data.BuildingNames) == 0 {
-		log.UnavailableLocale(1)
-		return ""
-	}
-	return a.rand.Slice.StrElem(a.data.BuildingNames)
-}
-
-// RoomNumber returns a random room number.
-//
-// ランダムな部屋番号を返す。
-func (a *Address) RoomNumber() string {
-	if len(a.data.RoomNumbers) == 0 {
-		log.UnavailableLocale(1)
-		return ""
-	}
-	format := a.rand.Slice.StrElem(a.data.RoomNumbers)
-	return a.rand.Str.AlphaDigitsLike(format)
 }
 
 // Latitude returns a random latitude value with 6 decimal places.

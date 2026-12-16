@@ -46,16 +46,16 @@ type Faker struct {
 // Create creates a new Faker instance with the default en_US locale.
 //
 // デフォルトのen_USロケールで新しいFakerインスタンスを作成する。
-func Create() *Faker {
+func Create(opts ...Option) *Faker {
 	localized := en_US.New()
-	return CreateWithLocale(localized)
+	return CreateWithLocale(localized, opts...)
 }
 
 // CreateWithLocale creates a new Faker instance with the specified locale data.
 //
 // 指定されたロケールデータで新しいFakerインスタンスを作成する。
-func CreateWithLocale(localized *provider.Localized) *Faker {
-	return newFaker(core.NewRand(util.RandSeed()), localized)
+func CreateWithLocale(localized *provider.Localized, opts ...Option) *Faker {
+	return newFaker(core.NewRandWithReporter(util.RandSeed(), newReporter(opts)), localized)
 }
 
 // CreateWithSeed creates a new Faker instance with the default en_US locale and
@@ -63,16 +63,16 @@ func CreateWithLocale(localized *provider.Localized) *Faker {
 //
 // デフォルトのen_USロケールと固定シードで新しいFakerインスタンスを作成する。
 // 出力は決定的になる（テストやゴールデンファイル向け）。
-func CreateWithSeed(seed int64) *Faker {
-	return CreateWithLocaleAndSeed(en_US.New(), seed)
+func CreateWithSeed(seed int64, opts ...Option) *Faker {
+	return CreateWithLocaleAndSeed(en_US.New(), seed, opts...)
 }
 
 // CreateWithLocaleAndSeed creates a new Faker instance with the specified locale
 // data and a fixed seed, producing deterministic output.
 //
 // 指定されたロケールデータと固定シードで新しいFakerインスタンスを作成する。
-func CreateWithLocaleAndSeed(localized *provider.Localized, seed int64) *Faker {
-	return newFaker(core.NewRand(util.SeededRand(seed)), localized)
+func CreateWithLocaleAndSeed(localized *provider.Localized, seed int64, opts ...Option) *Faker {
+	return newFaker(core.NewRandWithReporter(util.SeededRand(seed), newReporter(opts)), localized)
 }
 
 // newFaker wires all generators onto the given core.Rand and locale.

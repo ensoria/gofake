@@ -1,6 +1,9 @@
 package payment_test
 
 import (
+	"bytes"
+	"log"
+	"math"
 	"regexp"
 	"strings"
 	"time"
@@ -8,6 +11,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	fakerlog "github.com/ensoria/gofake/pkg/faker/common/log"
 	"github.com/ensoria/gofake/pkg/faker/common/util"
 	"github.com/ensoria/gofake/pkg/faker/core"
 	"github.com/ensoria/gofake/pkg/faker/generator/payment"
@@ -154,6 +158,60 @@ var _ = Describe("Payment", func() {
 	})
 
 	Describe("IBAN", func() {
+		DescribeTable("rejects an invalid custom definition",
+			func(format [][2]any) {
+				const (
+					seed    = 42
+					country = "ZZ"
+				)
+				var output bytes.Buffer
+				source := util.SeededRand(seed)
+				reporter := fakerlog.NewReporter(log.New(&output, "", 0), nil)
+				data := global.New()
+				data.Payments.IBANFormats = map[string][][2]any{country: format}
+				generator := payment.New(core.NewRandWithReporter(source, reporter), data)
+
+				Expect(generator.IBAN(country, "")).To(BeEmpty())
+				Expect(output.String()).To(ContainSubstring("Invalid IBAN format"))
+				Expect(source.Int63()).To(Equal(util.SeededRand(seed).Int63()))
+			},
+			Entry("multi-character class and largest repeat count", [][2]any{{"nn", math.MaxInt}}),
+			Entry("largest repeat count", [][2]any{{"n", math.MaxInt}}),
+			Entry("sum of repeat counts overflows int", [][2]any{{"n", 1}, {"n", math.MaxInt}}),
+			Entry("31 total account characters", [][2]any{{"a", 15}, {"n", 16}}),
+			Entry("unsupported class", [][2]any{{"x", 1}}),
+			Entry("non-string class", [][2]any{{42, 1}}),
+			Entry("zero repeat count", [][2]any{{"n", 0}}),
+			Entry("negative repeat count", [][2]any{{"n", -1}}),
+			Entry("non-integer repeat count", [][2]any{{"n", "1"}}),
+			Entry("missing parts", [][2]any(nil)),
+		)
+
+		It("accepts a custom definition of 30 account characters", func() {
+			const seed = 42
+			data := global.New()
+			data.Payments.IBANFormats = map[string][][2]any{"ZZ": {{"a", 3}, {"n", 12}, {"c", 15}}}
+			generator := payment.New(core.NewRand(util.SeededRand(seed)), data)
+
+			result := generator.IBAN("ZZ", "")
+			Expect(result).To(HaveLen(34))
+			Expect(result).To(MatchRegexp(`^ZZ[0-9]{2}[A-Z]{3}[0-9]{12}[A-Z0-9]{15}$`))
+			Expect(payment.IsIBANValid(result)).To(BeTrue())
+		})
+
+		DescribeTable("preserves seeded output and subsequent draws",
+			func(country, prefix, expected string, next int64) {
+				const seed = 42
+				source := util.SeededRand(seed)
+				generator := payment.New(core.NewRand(source), global.New())
+
+				Expect(generator.IBAN(country, prefix)).To(Equal(expected))
+				Expect(source.Int63()).To(Equal(next))
+			},
+			Entry("registered country with an account prefix", "DE", "3704", "DE02370457803576839758", int64(6124420007038740542)),
+			Entry("unregistered country uses the default definition", "ZZ", "", "ZZ04578035768397582321542445", int64(6018823476402388478)),
+		)
+
 		It("should generate a valid IBAN with random country code", func() {
 			r := p.IBAN("", "")
 			Expect(len(r)).To(BeNumerically(">=", 4))

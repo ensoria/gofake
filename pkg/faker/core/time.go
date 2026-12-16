@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"math"
 	"math/rand"
 	"time"
 
@@ -17,14 +18,16 @@ import (
 // RandTimeはtime.Timeやtime.Durationの値を直接返す。
 
 type RandTime struct {
-	rand *rand.Rand
+	rand     *rand.Rand
+	reporter *log.Reporter
 }
 
 // NewRandTime creates a new RandTime instance with the given random source.
 // 指定されたランダムソースで新しいRandTimeインスタンスを作成する。
 func NewRandTime(rand *rand.Rand) *RandTime {
 	return &RandTime{
-		rand,
+		rand:     rand,
+		reporter: defaultReporter(),
 	}
 }
 
@@ -41,7 +44,7 @@ func (r *RandTime) PastFuture() time.Time {
 func (r *RandTime) PastFrom(from time.Time) time.Time {
 	if from.After(time.Now()) {
 		errMsg := fmt.Sprintf("Invalid past time: from=%#v", from)
-		log.WrongUsage(errMsg, 1)
+		r.reporter.WrongUsage(errMsg, 1)
 		return time.Time{}
 	}
 	return r.TimeRange(from, time.Now())
@@ -59,7 +62,7 @@ func (r *RandTime) Past() time.Time {
 func (r *RandTime) FutureTo(to time.Time) time.Time {
 	if to.Before(time.Now()) {
 		errMsg := fmt.Sprintf("Invalid future time: to=%#v", to)
-		log.WrongUsage(errMsg, 1)
+		r.reporter.WrongUsage(errMsg, 1)
 		return time.Time{}
 	}
 	return r.TimeRange(time.Now(), to)
@@ -72,12 +75,17 @@ func (r *RandTime) Future() time.Time {
 	return r.FutureTo(future30Years)
 }
 
-// TimeRange returns a random time within the specified range [from, to].
-// 指定された範囲[from, to]の中でランダムな日時を返す。
+// TimeRange returns a random time in [from, to).
+// It limits the sampling window to the maximum time.Duration from the start.
+// If both bounds represent the same instant, it returns from without consuming randomness.
+// If from is after to, it returns the zero time.
 func (r *RandTime) TimeRange(from time.Time, to time.Time) time.Time {
+	if from.Equal(to) {
+		return from
+	}
 	if from.After(to) {
 		errMsg := fmt.Sprintf("Invalid range: from=%#v, to=%#v", from, to)
-		log.WrongUsage(errMsg, 1)
+		r.reporter.WrongUsage(errMsg, 1)
 		return time.Time{}
 	}
 	diff := to.Sub(from)
@@ -115,21 +123,25 @@ func (r *RandTime) DurationHour() time.Duration {
 	return r.DurationTo(24 * time.Hour)
 }
 
-// DurationTo returns a random duration up to the specified maximum (inclusive).
+// DurationTo returns a random duration in [0, to] for a non-negative to.
+// The upper bound may be as large as time.Duration(math.MaxInt64).
 // 指定した最大値以下のランダムなDurationを返す。toで指定した値も含まれる。
 func (r *RandTime) DurationTo(to time.Duration) time.Duration {
+	if to == math.MaxInt64 {
+		return time.Duration(r.rand.Int63())
+	}
 	return time.Duration(r.rand.Int63n(int64(to + 1)))
 }
 
 // DurationRange returns a random duration within the specified range [from, to] (inclusive).
+// It supports the full time.Duration range and returns 0 if from > to.
 // 指定された範囲[from, to]の中でランダムなDurationを返す。fromとtoで指定した値も含まれる。
 func (r *RandTime) DurationRange(from time.Duration, to time.Duration) time.Duration {
 	if from > to {
 		errMsg := fmt.Sprintf("Invalid range: from=%#v, to=%#v", from, to)
-		log.WrongUsage(errMsg, 1)
+		r.reporter.WrongUsage(errMsg, 1)
 		return 0
 	}
-	diff := to - from
-	randomDiff := time.Duration(r.rand.Int63n(int64(diff + 1)))
-	return from + randomDiff
+	span := uint64(to) - uint64(from)
+	return time.Duration(uint64(from) + randomRangeOffset(r.rand, span))
 }

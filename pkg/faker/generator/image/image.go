@@ -3,6 +3,7 @@ package image
 import (
 	"bytes"
 	"encoding/base64"
+	"fmt"
 	"image"
 	"image/color"
 	"image/gif"
@@ -18,19 +19,23 @@ import (
 //
 // ランダムなダミー画像を生成するメソッドを提供する構造体。
 type Image struct {
-	rand    *core.Rand
-	data    *provider.Images
-	logSkip int
+	reporter *log.Reporter
+	data     *provider.Images
 }
 
 // New creates a new Image instance with the given random source and global data.
 //
 // 指定されたランダムソースとグローバルデータで新しいImageインスタンスを作成する。
 func New(rand *core.Rand, global *provider.Global) *Image {
+	var reporter *log.Reporter
+	if rand == nil {
+		reporter = log.NewReporter(log.DefaultLogger(), nil)
+	} else {
+		reporter = rand.Reporter()
+	}
 	return &Image{
-		rand,
-		global.Images,
-		1,
+		reporter: reporter,
+		data:     global.Images,
 	}
 }
 
@@ -52,19 +57,30 @@ const MaxHeightWidth = 3840
 
 // Binary generates a white blank image as binary data.
 // Width and height should be 3840px or less.
+// Negative dimensions return an error.
 //
 // 白い空白画像をバイナリデータとして生成する。
 // 幅と高さは3840ピクセル以下にすること。
 func (i *Image) Binary(width int, height int, format ImageFormat) ([]byte, error) {
+	return i.binary(width, height, format)
+}
+
+func (i *Image) binary(width, height int, format ImageFormat) ([]byte, error) {
+	if width < 0 || height < 0 {
+		return nil, fmt.Errorf("image dimensions must be non-negative (width %d, height %d)", width, height)
+	}
+
+	// Attribute warnings to Binary, Object, or Base64.
+	const callerSkip = 2
 	imgWidth := width
 	if width > MaxHeightWidth {
 		imgWidth = MaxHeightWidth
-		log.GeneralError("Image width is too large, it will be set to 3840px", i.logSkip)
+		i.reporter.GeneralError("Image width is too large, it will be set to 3840px", callerSkip)
 	}
 	imgHeight := height
 	if height > MaxHeightWidth {
 		imgHeight = MaxHeightWidth
-		log.GeneralError("Image height is too large, it will be set to 3840px", i.logSkip)
+		i.reporter.GeneralError("Image height is too large, it will be set to 3840px", callerSkip)
 	}
 
 	img := image.NewRGBA(image.Rect(0, 0, imgWidth, imgHeight))
@@ -88,7 +104,7 @@ func (i *Image) Binary(width int, height int, format ImageFormat) ([]byte, error
 	default:
 		// default to jpg
 		err = jpeg.Encode(buf, img, nil)
-		log.GeneralError("Image format must be either [image.JPG], [image.PNG] or [image.GIF]. If not any of those, it defaults to JPG.", 1)
+		i.reporter.GeneralError("Image format must be either [image.JPG], [image.PNG] or [image.GIF]. If not any of those, it defaults to JPG.", callerSkip)
 	}
 
 	if err != nil {
@@ -100,13 +116,12 @@ func (i *Image) Binary(width int, height int, format ImageFormat) ([]byte, error
 
 // Object generates a white blank image as an image.Image object.
 // Width and height should be 3840px or less.
+// Negative dimensions return an error.
 //
 // 白い空白画像をimage.Imageオブジェクトとして生成する。
 // 幅と高さは3840ピクセル以下にすること。
 func (i *Image) Object(width int, height int, format ImageFormat) (image.Image, error) {
-	i.logSkip = 2
-	binary, err := i.Binary(width, height, format)
-	i.logSkip = 1 // reset logSkip
+	binary, err := i.binary(width, height, format)
 	if err != nil {
 		return nil, err
 	}
@@ -117,13 +132,12 @@ func (i *Image) Object(width int, height int, format ImageFormat) (image.Image, 
 
 // Base64 generates a white blank image as a Base64-encoded string.
 // Width and height should be 3840px or less.
+// Negative dimensions return an error.
 //
 // 白い空白画像をBase64エンコードされた文字列として生成する。
 // 幅と高さは3840ピクセル以下にすること。
 func (i *Image) Base64(width int, height int, format ImageFormat) (string, error) {
-	i.logSkip = 2
-	img, err := i.Binary(width, height, format)
-	i.logSkip = 1 // reset logSkip
+	img, err := i.binary(width, height, format)
 
 	if err != nil {
 		return "", err

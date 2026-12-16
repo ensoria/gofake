@@ -11,10 +11,13 @@ import (
 )
 
 func main() {
+	// Set the default logger before creating the Faker instances.
 	fakerlog.SetLogger(log.New(os.Stderr, "[faker] ", log.LstdFlags))
 
 	f := faker.Create()
-	jf := faker.CreateWithLocale(ja_JP.New())
+	jf := faker.CreateJapanese()
+	// Override the default logger for this instance.
+	us := faker.CreateUS(faker.WithLogger(log.New(os.Stderr, "[us faker] ", log.LstdFlags)))
 
 	// bool
 	f.Bool().Evenly()
@@ -175,21 +178,41 @@ func main() {
 
 	// address
 	f.Address().CitySuffix()
-	f.Address().CityPrefix()
 	f.Address().CityName()
 	f.Address().City()
-	f.Address().StreetSuffix()
 	f.Address().StreetName()
 	f.Address().Street()
 	f.Address().BuildingNumber()
 	f.Address().SecondaryAddress()
 	f.Address().StreetAddress()
-	jf.Address().Postcode()
+	f.Address().Postcode()
 	f.Address().StateAbbr()
 	f.Address().State()
 	f.Address().Address()
 	f.Address().Country()
 
+	f.Address().Latitude()
+	f.Address().Longitude()
+	f.Address().LocalCoordinates()
+
+	// company
+	f.Company().CompanyName()
+	f.Company().CompanySuffix()
+	f.Company().Name()
+	f.Company().JobTitleName()
+	f.Company().JobTitle()
+
+	// person
+	f.Person().FirstNameMale()
+	f.Person().FirstNameFemale()
+	f.Person().FirstName()
+	f.Person().LastName()
+	f.Person().MaleName()
+	f.Person().FemaleName()
+	f.Person().Name()
+	f.Person().SSN()
+
+	// ja_JP features
 	jf.Address().Prefecture()
 	jf.Address().WardSuffix()
 	jf.Address().WardName()
@@ -199,35 +222,7 @@ func main() {
 	jf.Address().Area()
 	jf.Address().BuildingName()
 	jf.Address().RoomNumber()
-
-	f.Address().Latitude()
-	f.Address().Longitude()
-	f.Address().LocalCoordinates()
-
-	// company
-	f.Company().CompanyName()
 	jf.Company().CompanyPrefix()
-	f.Company().CompanySuffix()
-	f.Company().Name()
-	f.Company().JobTitleName()
-	f.Company().JobTitle()
-	f.Company().EINPrefix()
-	f.Company().EIN()
-
-	// person
-	f.Person().FirstNameMale()
-	f.Person().FirstNameFemale()
-	f.Person().FirstName()
-	f.Person().LastName()
-	f.Person().TitleMale()
-	f.Person().TitleFemale()
-	f.Person().Title()
-	f.Person().Suffix()
-	f.Person().MaleName()
-	f.Person().FemaleName()
-	f.Person().Name()
-	f.Person().SSN()
-	// ja_JP only
 	jf.Person().FirstKanaNameMale()
 	jf.Person().FirstKanaNameFemale()
 	jf.Person().FirstKanaName()
@@ -236,4 +231,20 @@ func main() {
 	jf.Person().FemaleKanaName()
 	jf.Person().KanaName()
 
+	// en_US features
+	us.Address().CityPrefix()
+	us.Address().StreetSuffix()
+	us.Company().EINPrefix()
+	us.Company().EIN()
+	us.Person().TitleMale()
+	us.Person().TitleFemale()
+	us.Person().Title()
+	us.Person().Suffix()
+
+	// Check for kana support when using a provider chosen at runtime.
+	locale := ja_JP.New()
+	localized := faker.CreateWithLocale(locale)
+	if kana, ok := localized.Person().Kana(); ok {
+		kana.KanaName()
+	}
 }
