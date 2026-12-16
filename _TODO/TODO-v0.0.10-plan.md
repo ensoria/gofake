@@ -222,10 +222,14 @@ encli v0.0.13 に新しい Seeder 契約が含まれ、ensoria-template は同�
 
 ### 公開前
 
-- [ ] gofake で `GOWORK=off go build ./...`、`GOWORK=off go test -count=1 ./...`、`GOWORK=off go test -race ./pkg/faker/...`、`GOWORK=off go run ./examples` を通す。
-- [ ] 第 3 節の作業用ワークスペースで encli・ensoria-template の対象テストと、SQLite の成功・失敗ケースを通す。公開タグ待ちの依存更新を記録する。一時の `go.work` やローカル `replace` は成果物に含めない。
+- [x] gofake で `GOWORK=off go build ./...`、`GOWORK=off go test -count=1 ./...`、`GOWORK=off go test -race ./pkg/faker/...`、`GOWORK=off go run ./examples` を通す。
+- [x] 第 3 節の作業用ワークスペースで encli・ensoria-template の対象テストと、SQLite の成功・失敗ケースを通す。公開タグ待ちの依存更新を記録する。一時の `go.work` やローカル `replace` は成果物に含めない。
+
+2026-12-15 に gofake 候補 `c45561f` で公開前の確認を完了した。encli の全テストと ensoria-template の対象テストが通過した。SQLite ではロケール省略、`ja_JP`、`de_DE` で投入でき、既定 Faker と追加 Faker の個別の生成失敗では、いずれも非ゼロ終了して両テーブルの既存行が全列一致した。5 回すべてで一時ランナーの削除を確認した。
 
 ### 公開依存での最終確認
+
+Go のモジュールプロキシは `v0.0.10` に対して `unknown revision` を返した。encli と ensoria-template の依存更新は gofake の公開待ち。
 
 1. 公開前の確認が済んだら、ユーザーに gofake `v0.0.10` の公開を依頼する。利用可能になった公開版を一時モジュールから `GOWORK=off go mod download -json github.com/ensoria/gofake@v0.0.10` で取得する。
 2. encli の `go.mod` と `go.sum` を公開 gofake `v0.0.10` に更新し、`GOWORK=off go list -m github.com/ensoria/gofake` と `GOWORK=off go test -count=1 ./...` で確認する。確認後、ユーザーにこの依存更新を含む encli の公開を依頼する。
