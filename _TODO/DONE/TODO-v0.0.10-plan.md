@@ -218,7 +218,7 @@ gofake の全テストと examples の実行が通過した。25 メソッドの
 
 ## 5. 完了条件と公開順序
 
-encli v0.0.13 に新しい Seeder 契約が含まれ、ensoria-template は同版へ更新済み。両モジュールの gofake 依存は v0.0.9 のため、生成ランナーは `WithRenderErrorHandler` が未定義でコンパイルに失敗する。gofake v0.0.10 の公開後に下記の手順で依存を更新し、encli が必要な gofake バージョンを宣言した状態で公開依存の動作を確認する。
+encli v0.0.13 で新しい Seeder 契約を導入した。生成ランナーが使う `WithRenderErrorHandler` は gofake v0.0.10 で追加された。encli v0.0.14 は gofake v0.0.10 を依存に宣言し、ensoria-template は両方を取り込んだ。
 
 ### 公開前
 
@@ -229,10 +229,7 @@ encli v0.0.13 に新しい Seeder 契約が含まれ、ensoria-template は同�
 
 ### 公開依存での最終確認
 
-Go のモジュールプロキシは `v0.0.10` に対して `unknown revision` を返した。encli と ensoria-template の依存更新は gofake の公開待ち。
-
-1. 公開前の確認が済んだら、ユーザーに gofake `v0.0.10` の公開を依頼する。利用可能になった公開版を一時モジュールから `GOWORK=off go mod download -json github.com/ensoria/gofake@v0.0.10` で取得する。
-2. encli の `go.mod` と `go.sum` を公開 gofake `v0.0.10` に更新し、`GOWORK=off go list -m github.com/ensoria/gofake` と `GOWORK=off go test -count=1 ./...` で確認する。確認後、ユーザーにこの依存更新を含む encli の公開を依頼する。
-3. gofake 依存を更新した encli の公開版が利用可能になったら、ensoria-template の `go.mod` と `go.sum` をその encli と gofake `v0.0.10` に更新する。テンプレートのルートで `GOWORK=off go list -m github.com/ensoria/gofake github.com/ensoria/encli` と第 3 節の対象テストを実行する。一時利用プロジェクトから、公開版の encli と依存を使って SQLite の成功・失敗ケースを再実行する。
-
-公開版の番号は各リポジトリの公開状況に従う。タグ公開はユーザー側で行い、公開待ちの項目はローカルで確認済みの項目と区別して記録する。
+- [x] ユーザーが gofake `v0.0.10` を公開した。`GOWORK=off go mod download -json github.com/ensoria/gofake@v0.0.10` で Go のモジュールプロキシから取得し、タグのコミット `5aad0d2` とチェックサムを照合した。
+- [x] ユーザーが encli の gofake 依存を `v0.0.10` に更新し、encli `v0.0.14` を公開した。`GOWORK=off go list -m github.com/ensoria/gofake` で選択バージョンを確認し、`GOWORK=off go test -count=1 ./...` が通過した。encli のタグ付きモジュールは既存の Go モジュールキャッシュから取得し、タグのコミット `2112208` とチェックサムを照合した。
+- [x] ユーザーが ensoria-template の依存を encli `v0.0.14` と gofake `v0.0.10` に更新した。`GOWORK=off go list -m github.com/ensoria/gofake github.com/ensoria/encli` で両バージョンを確認し、第 3 節の対象テストが通過した。
+- [x] 一時利用プロジェクトで `GOWORK=off` のままタグ付きの encli `v0.0.14` をビルドし、gofake `v0.0.10` で SQLite の 5 ケースを再実行した。ロケール省略、`ja_JP`、`de_DE` で両ロケールの値を同じ行に投入できた。既定 Faker と追加 Faker のレンダー失敗はいずれも非ゼロで終了し、先に生成を終えたテーブルを含む両テーブルの行数と全列が一致した。全ケースで一時ランナーの削除を確認した。
